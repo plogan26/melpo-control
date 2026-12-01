@@ -122,3 +122,23 @@ data class FadeParams(
 
 /** A named set of lights, e.g. "Basement". */
 data class LightCollection(val name: String, val ids: Set<Int>)
+
+enum class ActionType(val label: String) { SOLID("Solid"), OFF("Off"), FADE("Fade"), FLICKER("Flicker") }
+
+/** What a group of lights does in a routine. Settings for every type are kept so switching type loses nothing. */
+data class RoutineAction(
+    val type: ActionType = ActionType.SOLID,
+    val color: LightColor = LightColor.WHITE,
+    val brightness: Float = 1f,
+    val fade: FadeParams = FadeParams(),
+    val flicker: FlickerParams = FlickerParams(),
+) {
+    val isContinuous get() = type == ActionType.FADE || type == ActionType.FLICKER
+}
+
+/** One part of a routine: these lights do this action. */
+data class RoutinePart(val lightIds: Set<Int> = emptySet(), val action: RoutineAction = RoutineAction())
+
+data class Routine(val id: String, val name: String, val parts: List<RoutinePart>) {
+    val isContinuous get() = parts.any { it.action.isContinuous && it.lightIds.isNotEmpty() }
+}

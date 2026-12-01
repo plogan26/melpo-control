@@ -1,0 +1,89 @@
+package com.arcflicker.data
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** JSON conversion for everything the app saves. */
+
+fun colorsToJson(list: List<LightColor>) = JSONArray().apply { list.forEach { put(it.toJson()) } }
+
+fun colorsFromJson(a: JSONArray?): List<LightColor> =
+    if (a == null) emptyList()
+    else (0 until a.length()).mapNotNull { i -> LightColor.fromJson(a.optJSONObject(i), LightColor.KEEP).takeIf { !it.keep } }
+
+private fun JSONObject.f(k: String, def: Float) = optDouble(k, def.toDouble()).toFloat()
+
+fun FlickerParams.toJson(): JSONObject = JSONObject()
+    .put("baseColor", baseColor.toJson()).put("baseBrightness", baseBrightness.toDouble())
+    .put("calmMinSec", calmMinSec.toDouble()).put("calmMaxSec", calmMaxSec.toDouble())
+    .put("burstMin", burstMin).put("burstMax", burstMax)
+    .put("stepMinMs", stepMinMs).put("stepMaxMs", stepMaxMs)
+    .put("dimLevel", dimLevel.toDouble()).put("flashChance", flashChance.toDouble())
+    .put("flashColors", colorsToJson(flashColors)).put("blackoutChance", blackoutChance.toDouble())
+    .put("blackoutMaxSec", blackoutMaxSec.toDouble()).put("surgeEverySec", surgeEverySec.toDouble())
+
+fun flickerFromJson(o: JSONObject?): FlickerParams {
+    val d = FlickerParams()
+    if (o == null) return d
+    return runCatching {
+        FlickerParams(
+            baseColor = LightColor.fromJson(o.optJSONObject("baseColor"), d.baseColor),
+            baseBrightness = o.f("baseBrightness", d.baseBrightness),
+            calmMinSec = o.f("calmMinSec", d.calmMinSec), calmMaxSec = o.f("calmMaxSec", d.calmMaxSec),
+            burstMin = o.optInt("burstMin", d.burstMin), burstMax = o.optInt("burstMax", d.burstMax),
+            stepMinMs = o.optInt("stepMinMs", d.stepMinMs), stepMaxMs = o.optInt("stepMaxMs", d.stepMaxMs),
+            dimLevel = o.f("dimLevel", d.dimLevel), flashChance = o.f("flashChance", d.flashChance),
+            flashColors = o.optJSONArray("flashColors")?.let { colorsFromJson(it) }
+                ?: o.optJSONObject("flashColor")?.let { listOf(LightColor.fromJson(it, LightColor.ARC)) } ?: d.flashColors,
+            blackoutChance = o.f("blackoutChance", d.blackoutChance),
+            blackoutMaxSec = o.f("blackoutMaxSec", d.blackoutMaxSec), surgeEverySec = o.f("surgeEverySec", d.surgeEverySec),
+        )
+    }.getOrDefault(d)
+}
+
+fun FadeParams.toJson(): JSONObject = JSONObject().put("mode", mode.name).put("colors", colorsToJson(colors))
+    .put("brightness", brightness.toDouble()).put("holdSec", holdSec.toDouble())
+    .put("fadeSec", fadeSec.toDouble()).put("fadeOnSec", fadeOnSec.toDouble())
+    .put("fadeOffSec", fadeOffSec.toDouble()).put("offSec", offSec.toDouble())
+
+fun fadeFromJson(o: JSONObject?): FadeParams {
+    val d = FadeParams()
+    if (o == null) return d
+    return runCatching {
+        FadeParams(
+            mode = runCatching { FadeMode.valueOf(o.getString("mode")) }.getOrDefault(d.mode),
+            colors = colorsFromJson(o.optJSONArray("colors")),
+            brightness = o.f("brightness", d.brightness), holdSec = o.f("holdSec", d.holdSec),
+            fadeSec = o.f("fadeSec", d.fadeSec), fadeOnSec = o.f("fadeOnSec", d.fadeOnSec),
+            fadeOffSec = o.f("fadeOffSec", d.fadeOffSec), offSec = o.f("offSec", d.offSec),
+        )
+    }.getOrDefault(d)
+}
+
+fun Routine.toJson(): JSONObject = JSONObject().put("id", id).put("name", name).put("parts", JSONArray().apply {
+    parts.forEach { p ->
+        put(JSONObject().put("ids", JSONArray(p.lightIds.sorted())).put("action", JSONObject()
+            .put("type", p.action.type.name).put("color", p.action.color.toJson())
+            .put("brightness", p.action.brightness.toDouble())
+            .put("fade", p.action.fade.toJson()).put("flicker", p.action.flicker.toJson())))
+    }
+})
+
+fun routineFromJson(o: JSONObject): Routine? = runCatching {
+    val parts = o.getJSONArray("parts")
+    Routine(o.getString("id"), o.getString("name"), (0 until parts.length()).map { i ->
+        val p = parts.getJSONObject(i)
+        val ids = p.getJSONArray("ids")
+        val a = p.getJSONObject("action")
+        RoutinePart(
+            (0 until ids.length()).map { ids.getInt(it) }.toSet(),
+            RoutineAction(
+                type = runCatching { ActionType.valueOf(a.getString("type")) }.getOrDefault(ActionType.SOLID),
+                color = LightColor.fromJson(a.optJSONObject("color"), LightColor.WHITE),
+                brightness = a.f("brightness", 1f),
+                fade = fadeFromJson(a.optJSONObject("fade")),
+                flicker = flickerFromJson(a.optJSONObject("flicker")),
+            ),
+        )
+    })
+}.getOrNull()

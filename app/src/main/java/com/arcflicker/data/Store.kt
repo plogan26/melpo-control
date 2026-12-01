@@ -71,25 +71,11 @@ class Store(context: Context) {
 
     fun setFade(p: FadeParams) {
         _fade.value = p
-        val o = JSONObject().put("mode", p.mode.name).put("colors", JSONArray(colorJson(p.colors)))
-            .put("brightness", p.brightness.toDouble()).put("holdSec", p.holdSec.toDouble())
-            .put("fadeSec", p.fadeSec.toDouble()).put("fadeOnSec", p.fadeOnSec.toDouble())
-            .put("fadeOffSec", p.fadeOffSec.toDouble()).put("offSec", p.offSec.toDouble())
-        prefs.edit().putString("fade", o.toString()).apply()
+        prefs.edit().putString("fade", p.toJson().toString()).apply()
     }
 
-    private fun loadFade(): FadeParams = runCatching {
-        val o = JSONObject(prefs.getString("fade", null) ?: return FadeParams())
-        val d = FadeParams()
-        fun f(k: String, def: Float) = o.optDouble(k, def.toDouble()).toFloat()
-        FadeParams(
-            mode = runCatching { FadeMode.valueOf(o.getString("mode")) }.getOrDefault(d.mode),
-            colors = colorList(o.optJSONArray("colors")?.toString()),
-            brightness = f("brightness", d.brightness), holdSec = f("holdSec", d.holdSec),
-            fadeSec = f("fadeSec", d.fadeSec), fadeOnSec = f("fadeOnSec", d.fadeOnSec),
-            fadeOffSec = f("fadeOffSec", d.fadeOffSec), offSec = f("offSec", d.offSec),
-        )
-    }.getOrDefault(FadeParams())
+    private fun loadFade(): FadeParams =
+        fadeFromJson(prefs.getString("fade", null)?.let { runCatching { JSONObject(it) }.getOrNull() })
 
     private fun colorJson(list: List<LightColor>) = JSONArray().apply { list.forEach { put(it.toJson()) } }.toString()
 
@@ -133,16 +119,21 @@ class Store(context: Context) {
 
     fun setParams(p: FlickerParams) {
         _params.value = p
-        val o = JSONObject()
-            .put("baseColor", p.baseColor.toJson()).put("baseBrightness", p.baseBrightness.toDouble())
-            .put("calmMinSec", p.calmMinSec.toDouble()).put("calmMaxSec", p.calmMaxSec.toDouble())
-            .put("burstMin", p.burstMin).put("burstMax", p.burstMax)
-            .put("stepMinMs", p.stepMinMs).put("stepMaxMs", p.stepMaxMs)
-            .put("dimLevel", p.dimLevel.toDouble()).put("flashChance", p.flashChance.toDouble())
-            .put("flashColors", JSONArray().apply { p.flashColors.forEach { put(it.toJson()) } }).put("blackoutChance", p.blackoutChance.toDouble())
-            .put("blackoutMaxSec", p.blackoutMaxSec.toDouble()).put("surgeEverySec", p.surgeEverySec.toDouble())
-        prefs.edit().putString("params", o.toString()).apply()
+        prefs.edit().putString("params", p.toJson().toString()).apply()
     }
+
+    private val _routines = MutableStateFlow(loadRoutines())
+    val routines: StateFlow<List<Routine>> = _routines
+
+    fun setRoutines(list: List<Routine>) {
+        _routines.value = list
+        prefs.edit().putString("routines", JSONArray().apply { list.forEach { put(it.toJson()) } }.toString()).apply()
+    }
+
+    private fun loadRoutines(): List<Routine> = runCatching {
+        val a = JSONArray(prefs.getString("routines", "[]"))
+        (0 until a.length()).mapNotNull { routineFromJson(a.getJSONObject(it)) }
+    }.getOrDefault(emptyList())
 
     fun setTx(t: TxSettings) {
         _tx.value = t
@@ -157,20 +148,6 @@ class Store(context: Context) {
         }
     }.getOrDefault(emptyList())
 
-    private fun loadParams(): FlickerParams = runCatching {
-        val o = JSONObject(prefs.getString("params", null) ?: return FlickerParams())
-        val d = FlickerParams()
-        fun f(k: String, def: Float) = o.optDouble(k, def.toDouble()).toFloat()
-        fun c(k: String, def: LightColor) = LightColor.fromJson(o.optJSONObject(k), def)
-        FlickerParams(
-            baseColor = c("baseColor", d.baseColor), baseBrightness = f("baseBrightness", d.baseBrightness),
-            calmMinSec = f("calmMinSec", d.calmMinSec), calmMaxSec = f("calmMaxSec", d.calmMaxSec),
-            burstMin = o.optInt("burstMin", d.burstMin), burstMax = o.optInt("burstMax", d.burstMax),
-            stepMinMs = o.optInt("stepMinMs", d.stepMinMs), stepMaxMs = o.optInt("stepMaxMs", d.stepMaxMs),
-            dimLevel = f("dimLevel", d.dimLevel), flashChance = f("flashChance", d.flashChance),
-            flashColors = o.optJSONArray("flashColors")?.let { a -> (0 until a.length()).mapNotNull { i -> LightColor.fromJson(a.optJSONObject(i), LightColor.KEEP).takeIf { !it.keep } } }
-                ?: o.optJSONObject("flashColor")?.let { listOf(LightColor.fromJson(it, LightColor.ARC)) } ?: d.flashColors, blackoutChance = f("blackoutChance", d.blackoutChance),
-            blackoutMaxSec = f("blackoutMaxSec", d.blackoutMaxSec), surgeEverySec = f("surgeEverySec", d.surgeEverySec),
-        )
-    }.getOrDefault(FlickerParams())
+    private fun loadParams(): FlickerParams =
+        flickerFromJson(prefs.getString("params", null)?.let { runCatching { JSONObject(it) }.getOrNull() })
 }

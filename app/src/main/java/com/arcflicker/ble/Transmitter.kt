@@ -66,6 +66,8 @@ class Transmitter(context: Context, private val store: Store) {
         var set: AdvertisingSet? = null
         var enabled = false
         var busyUntil = 0L
+        /** Whose command this broadcaster is currently repeating. */
+        var target: Target? = null
 
         val callback = object : AdvertisingSetCallback() {
             override fun onAdvertisingSetStarted(set: AdvertisingSet?, txPower: Int, status: Int) {
@@ -128,9 +130,13 @@ class Transmitter(context: Context, private val store: Store) {
                 if (s.state == State.STARTING) continue
                 val cmd = poll()
                 if (cmd != null) {
-                    if (transmit(s, cmd.first, cmd.second)) s.busyUntil = now + hold
-                } else if (s.enabled && now - s.busyUntil > 1000) {
-                    s.set?.enableAdvertising(false, 0, 0); s.enabled = false
+                    // Silence any other broadcaster still repeating an older command for the same
+                    // light; otherwise the light hears old and new states alternately (choppy fades).
+                    slots.filter { it !== s && it.enabled && it.target == cmd.first }.forEach { silence(it) }
+                    if (transmit(s, cmd.first, cmd.second)) { s.busyUntil = now + hold; s.target = cmd.first }
+                } else if (s.enabled) {
+                    // Send time is over and nothing new: stop repeating the old command.
+                    silence(s)
                 }
             }
             val hasPending = synchronized(lock) { pending.isNotEmpty() }
@@ -139,7 +145,7 @@ class Transmitter(context: Context, private val store: Store) {
                     val next = slots.filter { it.state != State.DEAD }.minOfOrNull { it.busyUntil } ?: (now + 20)
                     (next - now).coerceIn(5, hold)
                 }
-                slots.any { it.enabled } -> 250L
+                slots.any { it.enabled } -> (slots.filter { it.enabled }.minOf { it.busyUntil } - now).coerceIn(5, hold)
                 else -> 60_000L
             }
             withTimeoutOrNull(wait) { wake.receive() }
@@ -189,6 +195,12 @@ class Transmitter(context: Context, private val store: Store) {
      * 3-byte flags field to connectable advertisements, so this must be connectable
      * (and legacy connectable advertising must also be scannable). Total = 31 bytes, the max.
      */
+    private fun silence(s: Slot) {
+        s.set?.enableAdvertising(false, 0, 0)
+        s.enabled = false
+        s.target = null
+    }
+
     private fun params() = AdvertisingSetParameters.Builder()
         .setLegacyMode(true)
         .setConnectable(true)

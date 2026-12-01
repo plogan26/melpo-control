@@ -31,9 +31,10 @@ class FlickerEngine(
 ) {
     private val surging = MutableStateFlow(false)
 
-    fun start(scope: CoroutineScope, lightIds: List<Int>): Job = scope.launch {
+    /** @param surgeTargets where surges are sent: the "All" group, or each light taking part. */
+    fun start(scope: CoroutineScope, lightIds: List<Int>, surgeTargets: List<Target> = listOf(Target.ALL)): Job = scope.launch {
         lightIds.forEach { id -> launch { lightLoop(id) } }
-        launch { surgeLoop(lightIds) }
+        launch { surgeLoop(lightIds, surgeTargets) }
     }
 
     /** Puts every light back to its steady colour. */
@@ -78,7 +79,7 @@ class FlickerEngine(
         }
     }
 
-    private suspend fun surgeLoop(lightIds: List<Int>) {
+    private suspend fun surgeLoop(lightIds: List<Int>, surgeTargets: List<Target>) {
         while (currentCoroutineContextActive()) {
             val every = params.value.surgeEverySec
             if (every <= 0f) { delay(1000); continue }
@@ -88,8 +89,8 @@ class FlickerEngine(
             surging.value = true
             try {
                 val p = params.value
-                burst(p) { send(Target.ALL, it) }
-                send(Target.ALL, p.baseColor.at(p.baseBrightness))
+                burst(p) { d -> surgeTargets.forEach { send(it, d) } }
+                surgeTargets.forEach { send(it, p.baseColor.at(p.baseBrightness)) }
                 delay(p.stepMaxMs.toLong())
             } finally {
                 surging.value = false

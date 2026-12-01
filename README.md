@@ -1,7 +1,8 @@
-# Arc Flicker
+# Melpo Control
 
-An Android app that controls BRMesh Bluetooth lights (such as the Melpo lights) directly,
-with an electrical-arc flicker effect that drives every light on its own random schedule.
+An Android app that controls BRMesh Bluetooth lights (such as the Melpo lights) directly:
+per-light and group control, collections, an electrical-arc flicker effect, fades, and
+one-tap routines.
 
 ## How it talks to the lights
 
@@ -56,5 +57,5 @@ notification to stop it.
 
 ```
 ./gradlew assembleDebug        # APK in app/build/outputs/apk/debug/
-./gradlew testDebugUnitTest
+./gradlew testDebugUnitTest     # also renders screenshots to app/build/screenshots/
 ```

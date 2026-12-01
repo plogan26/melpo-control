@@ -33,9 +33,9 @@ class FadeEngine(
             val cur = colors[i % colors.size]
             when (p.mode) {
                 FadeMode.ON_OFF -> {
-                    ramp(targets, p.fadeOnSec) { t -> state(cur, p.brightness * t) }
+                    ramp(targets, p.fadeOnSec) { t -> state(cur, p.brightness * t * t) }
                     delay(ms(p.holdSec))
-                    ramp(targets, params.value.fadeOffSec) { t -> state(cur, p.brightness * (1 - t)) }
+                    ramp(targets, params.value.fadeOffSec) { t -> state(cur, p.brightness * (1 - t) * (1 - t)) }
                     delay(ms(params.value.offSec))
                 }
                 FadeMode.COLOURS -> {
@@ -69,6 +69,8 @@ class FadeEngine(
 
     private fun emit(targets: List<Target>, data: IntArray) = targets.forEach { send(it, data) }
 
+    // On/off ramps use t² because eyes are far more sensitive to changes at low brightness;
+    // a linear ramp looks like it jumps on quickly and then crawls.
     private fun state(c: LightColor, brightness: Float): IntArray =
         if (brightness < 0.5f / 127f) Fastcon.lightOff() else c.at(brightness)
 

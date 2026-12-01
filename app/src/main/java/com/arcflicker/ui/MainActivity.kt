@@ -69,10 +69,10 @@ private val neededPermissions: Array<String> = buildList {
 private fun Root(app: ArcApp) {
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {}
     LaunchedEffect(Unit) { permLauncher.launch(neededPermissions) }
-    var tab by rememberSaveable { mutableIntStateOf(if (app.store.key.value == null) 3 else 0) }
+    var tab by rememberSaveable { mutableIntStateOf(if (app.store.key.value == null) 4 else 0) }
     Column(Modifier.fillMaxSize().systemBarsPadding()) {
-        TabRow(selectedTabIndex = tab) {
-            listOf("Lights", "Flicker", "Fade", "Setup").forEachIndexed { i, t ->
+        ScrollableTabRow(selectedTabIndex = tab, edgePadding = 0.dp) {
+            listOf("Lights", "Flicker", "Fade", "Routines", "Setup").forEachIndexed { i, t ->
                 Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) })
             }
         }
@@ -82,6 +82,7 @@ private fun Root(app: ArcApp) {
                 0 -> LightsTab(app)
                 1 -> FlickerTab(app)
                 2 -> FadeTab(app)
+                3 -> RoutinesTab(app)
                 else -> SetupTab(app)
             }
         }
@@ -233,11 +234,6 @@ private fun FlickerTab(app: ArcApp) {
         if (running) Text("Changes below apply live. Changing which lights take part needs a stop and start.", style = MaterialTheme.typography.bodySmall)
         if (effect == Effect.FADE) Text("Fade is running. Starting Flicker will stop it.", style = MaterialTheme.typography.bodySmall)
 
-        Section("Presets")
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Presets.all.forEach { (name, preset) -> AssistChip(onClick = { app.store.setParams(preset) }, label = { Text(name) }) }
-        }
-
         Section("Lights taking part")
         if (lights.isEmpty()) Text("Add lights on the Setup tab first.")
         val collections by app.store.collections.collectAsStateWithLifecycle()
@@ -253,27 +249,7 @@ private fun FlickerTab(app: ArcApp) {
             }
         }
 
-        Section("Steady light")
-        ColorChips(p.baseColor) { c -> set { it.copy(baseColor = c) } }
-        LabeledSlider("Brightness", p.baseBrightness, 0.05f..1f, { "${(it * 100).roundToInt()}%" }) { v -> set { it.copy(baseBrightness = v) } }
-
-        Section("Timing")
-        LabeledRange("Calm time between events", p.calmMinSec, p.calmMaxSec, 0.2f..30f, { "%.1f s".format(it) }) { a, b -> set { it.copy(calmMinSec = a, calmMaxSec = b) } }
-        LabeledRange("Flickers per event", p.burstMin.toFloat(), p.burstMax.toFloat(), 1f..20f, { "${it.roundToInt()}" }, steps = 18) { a, b -> set { it.copy(burstMin = a.roundToInt(), burstMax = b.roundToInt()) } }
-        LabeledRange("Flicker step length", p.stepMinMs.toFloat(), p.stepMaxMs.toFloat(), 20f..1000f, { "${it.roundToInt()} ms" }) { a, b -> set { it.copy(stepMinMs = a.roundToInt(), stepMaxMs = b.roundToInt()) } }
-        if (p.stepMinMs < txs.holdMs) {
-            Text("Steps shorter than the ${txs.holdMs} ms send time (Setup tab) get merged, so the shortest flickers are about ${txs.holdMs} ms.", style = MaterialTheme.typography.bodySmall)
-        }
-
-        Section("Character")
-        LabeledSlider("Dark level during flicker", p.dimLevel, 0f..0.6f, { if (it <= 0.01f) "off" else "${(it * 100).roundToInt()}%" }) { v -> set { it.copy(dimLevel = v) } }
-        LabeledSlider("Colour flash chance", p.flashChance, 0f..1f, { "${(it * 100).roundToInt()}%" }) { v -> set { it.copy(flashChance = v) } }
-        Text("Flash colours (each flash picks one at random; tap a colour to remove it)", style = MaterialTheme.typography.bodyMedium)
-        PaletteEditor(p.flashColors) { list -> set { it.copy(flashColors = list) } }
-        LabeledSlider("Blackout chance", p.blackoutChance, 0f..1f, { "${(it * 100).roundToInt()}%" }) { v -> set { it.copy(blackoutChance = v) } }
-        LabeledSlider("Longest blackout", p.blackoutMaxSec, 0.3f..10f, { "%.1f s".format(it) }) { v -> set { it.copy(blackoutMaxSec = v) } }
-        LabeledSlider("All-lights surge, about every", p.surgeEverySec, 0f..120f, { if (it < 1f) "never" else "${it.roundToInt()} s" }) { v -> set { it.copy(surgeEverySec = if (v < 1f) 0f else v) } }
-        Text("A surge makes every light in the BRMesh \"All\" group flicker together.", style = MaterialTheme.typography.bodySmall)
+        FlickerControls(p, txs.holdMs) { f -> set(f) }
         Spacer(Modifier.height(24.dp))
     }
 }
@@ -397,12 +373,12 @@ private fun SetupTab(app: ArcApp) {
 // ------------------------------------------------------------------ widgets
 
 @Composable
-private fun Section(title: String) {
+internal fun Section(title: String) {
     Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 12.dp))
 }
 
 @Composable
-private fun LabeledSlider(
+internal fun LabeledSlider(
     label: String, value: Float, range: ClosedFloatingPointRange<Float>, format: (Float) -> String,
     steps: Int = 0, onChange: (Float) -> Unit,
 ) {
@@ -414,7 +390,7 @@ private fun LabeledSlider(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun LabeledRange(
+internal fun LabeledRange(
     label: String, lo: Float, hi: Float, range: ClosedFloatingPointRange<Float>, format: (Float) -> String,
     steps: Int = 0, onChange: (Float, Float) -> Unit,
 ) {
@@ -427,7 +403,7 @@ private fun LabeledRange(
 /** Chips to choose lights: "All" plus one per light. [stored] null means never chosen (= all). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LightSelector(lights: List<Light>, stored: Set<Int>?, collections: List<LightCollection>, onChange: (Set<Int>) -> Unit) {
+internal fun LightSelector(lights: List<Light>, stored: Set<Int>?, collections: List<LightCollection>, onChange: (Set<Int>) -> Unit) {
     val allIds = lights.map { it.id }
     val selected = (stored ?: allIds.toSet()).filter { it in allIds }.toSet()
     val everyone = allIds.isNotEmpty() && selected.size == allIds.size
@@ -453,7 +429,7 @@ private fun LightSelector(lights: List<Light>, stored: Set<Int>?, collections: L
 
 /** A red outlined button that asks for confirmation before doing something destructive. */
 @Composable
-private fun DangerButton(label: String, question: String, enabled: Boolean = true, action: () -> Unit) {
+internal fun DangerButton(label: String, question: String, enabled: Boolean = true, action: () -> Unit) {
     var ask by remember { mutableStateOf(false) }
     OutlinedButton(onClick = { ask = true }, enabled = enabled,
         colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text(label) }
@@ -479,7 +455,6 @@ private fun FadeTab(app: ArcApp) {
     val txs by app.store.tx.collectAsStateWithLifecycle()
     val anySelected = lights.any { it.id in (sel ?: lights.map { l -> l.id }.toSet()) }
     fun set(f: (FadeParams) -> FadeParams) = app.store.setFade(f(app.store.fade.value))
-    val sec = { v: Float -> if (v < 10f) "%.1f s".format(v) else "${v.roundToInt()} s" }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(
@@ -495,33 +470,7 @@ private fun FadeTab(app: ArcApp) {
         val collections by app.store.collections.collectAsStateWithLifecycle()
         LightSelector(lights, sel, collections, app.store::setFadeSelection)
 
-        Section("Mode")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FadeMode.entries.forEach { m -> FilterChip(selected = p.mode == m, onClick = { set { it.copy(mode = m) } }, label = { Text(m.label) }) }
-        }
-
-        Section("Colours, in order")
-        Text(
-            if (p.mode == FadeMode.ON_OFF) "Each on/off cycle uses the next colour. Leave empty to keep the lights' current colour."
-            else "Holds each colour, then fades to the next, looping back to the first. Add at least two. The same colour can appear more than once.",
-            style = MaterialTheme.typography.bodySmall,
-        )
-        PaletteEditor(p.colors, allowDuplicates = true) { list -> set { it.copy(colors = list) } }
-        LabeledSlider("Brightness", p.brightness, 0.05f..1f, { "${(it * 100).roundToInt()}%" }) { v -> set { it.copy(brightness = v) } }
-
-        Section("Timing")
-        if (p.mode == FadeMode.ON_OFF) {
-            LabeledSlider("Fade on takes", p.fadeOnSec, 0f..30f, sec) { v -> set { it.copy(fadeOnSec = v) } }
-            LabeledSlider("Stays on for", p.holdSec, 0f..60f, sec) { v -> set { it.copy(holdSec = v) } }
-            LabeledSlider("Fade off takes", p.fadeOffSec, 0f..30f, sec) { v -> set { it.copy(fadeOffSec = v) } }
-            LabeledSlider("Stays off for", p.offSec, 0f..60f, sec) { v -> set { it.copy(offSec = v) } }
-        } else {
-            LabeledSlider("Time on each colour", p.holdSec, 0f..60f, sec) { v -> set { it.copy(holdSec = v) } }
-            LabeledSlider("Fade to next colour takes", p.fadeSec, 0f..30f, sec) { v -> set { it.copy(fadeSec = v) } }
-            if (p.colors.size < 2) Text("Add at least two colours for colour fading.", color = MaterialTheme.colorScheme.error)
-        }
-        Text("Fades move in steps of about ${txs.holdMs} ms (the send time on the Setup tab). Lower it for smoother fades if your lights keep up.",
-            style = MaterialTheme.typography.bodySmall)
+        FadeControls(p, txs.holdMs) { f -> set(f) }
         Spacer(Modifier.height(24.dp))
     }
 }
@@ -529,7 +478,7 @@ private fun FadeTab(app: ArcApp) {
 /** One chip per collection; tapping selects exactly that collection's lights. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CollectionChips(collections: List<LightCollection>, lights: List<Light>, selected: Set<Int>, onChange: (Set<Int>) -> Unit) {
+internal fun CollectionChips(collections: List<LightCollection>, lights: List<Light>, selected: Set<Int>, onChange: (Set<Int>) -> Unit) {
     val known = lights.map { it.id }.toSet()
     val usable = collections.map { it to (it.ids intersect known) }.filter { it.second.isNotEmpty() }
     if (usable.isEmpty()) return

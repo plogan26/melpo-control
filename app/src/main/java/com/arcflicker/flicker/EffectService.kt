@@ -15,6 +15,10 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import com.arcflicker.ArcApp
 import com.arcflicker.ble.Target
+import com.arcflicker.data.ActionType
+import com.arcflicker.data.Routine
+import com.arcflicker.protocol.Fastcon
+import kotlinx.coroutines.launch
 import com.arcflicker.ui.MainActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,7 +28,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-enum class Effect(val label: String) { FLICKER("Flicker"), FADE("Fade") }
+enum class Effect(val label: String) { FLICKER("Flicker"), FADE("Fade"), ROUTINE("Routine") }
 
 /** Runs one light effect (flicker or fade) in the foreground so it keeps going with the screen off. */
 class EffectService : Service() {
@@ -48,11 +52,27 @@ class EffectService : Service() {
         }
         val app = application as ArcApp
         job?.cancel()
+        // Put the previous effect's lights back to steady before starting the new one.
+        restore?.invoke(); restore = null
+        _runningRoutine.value = null
         when (effect) {
             Effect.FLICKER -> {
+                val known = app.store.lights.value.map { it.id }
                 val ids = app.store.lights.value.filter { it.inFlicker }.map { it.id }
-                job = app.engine.start(scope, ids)
+                job = app.engine.start(scope, ids, targetsFor(ids.toSet(), known))
                 restore = { app.engine.restore(ids) }
+            }
+            Effect.ROUTINE -> {
+                val routine = app.store.routines.value.firstOrNull { it.id == intent?.getStringExtra(EXTRA_ROUTINE) }
+                if (routine == null) { stopSelf(); return START_NOT_STICKY }
+                runRoutine(app, routine)
+                if (!routine.isContinuous) {
+                    // Only solid colours / off: they've been sent, nothing keeps running.
+                    _running.value = null
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                _runningRoutine.value = routine.id
             }
             Effect.FADE -> {
                 val targets = fadeTargets(app)
@@ -64,12 +84,42 @@ class EffectService : Service() {
         return START_NOT_STICKY
     }
 
+    private fun runRoutine(app: ArcApp, routine: Routine) {
+        val known = app.store.lights.value.map { it.id }
+        val restores = mutableListOf<() -> Unit>()
+        val send = app.transmitter::send
+        job = scope.launch {
+            routine.parts.forEach { part ->
+                val ids = part.lightIds.filter { it in known }
+                if (ids.isEmpty()) return@forEach
+                val targets = targetsFor(ids.toSet(), known)
+                val a = part.action
+                when (a.type) {
+                    ActionType.SOLID -> targets.forEach { send(it, a.color.at(a.brightness)) }
+                    ActionType.OFF -> targets.forEach { send(it, Fastcon.lightOff()) }
+                    ActionType.FADE -> {
+                        val engine = FadeEngine(MutableStateFlow(a.fade), { app.store.tx.value.holdMs.toLong() }, send)
+                        engine.start(this, targets)
+                        restores += { engine.restore(targets) }
+                    }
+                    ActionType.FLICKER -> {
+                        val engine = FlickerEngine(MutableStateFlow(a.flicker), send)
+                        engine.start(this, ids, targets)
+                        restores += { engine.restore(ids) }
+                    }
+                }
+            }
+        }
+        restore = { restores.forEach { it() } }
+    }
+
     override fun onDestroy() {
         job?.cancel()
         scope.cancel()
         restore?.invoke()
         wakeLock?.let { if (it.isHeld) it.release() }
         _running.value = null
+        _runningRoutine.value = null
         super.onDestroy()
     }
 
@@ -82,7 +132,7 @@ class EffectService : Service() {
         val stop = PendingIntent.getService(this, 1, Intent(this, EffectService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_menu_view)
-            .setContentTitle("${effect.label} effect running")
+            .setContentTitle(if (effect == Effect.ROUTINE) "Routine running" else "${effect.label} effect running")
             .setContentIntent(open)
             .addAction(0, "Stop", stop)
             .setOngoing(true)
@@ -93,15 +143,29 @@ class EffectService : Service() {
         private const val CHANNEL = "flicker"
         private const val ACTION_STOP = "stop"
         private const val EXTRA_EFFECT = "effect"
+        private const val EXTRA_ROUTINE = "routine"
         private val _running = MutableStateFlow<Effect?>(null)
         /** The effect currently running, or null. */
         val running: StateFlow<Effect?> = _running
+        private val _runningRoutine = MutableStateFlow<String?>(null)
+        /** Id of the routine currently running, or null. */
+        val runningRoutine: StateFlow<String?> = _runningRoutine
+
+        /** Every known light → one broadcast to the "All" group (perfect sync); otherwise each light. */
+        fun targetsFor(ids: Set<Int>, known: List<Int>): List<Target> =
+            if (ids.isNotEmpty() && known.isNotEmpty() && ids.containsAll(known)) listOf(Target.ALL) else ids.sorted().map { Target.Light(it) }
+
+        /** Runs a saved routine, replacing any effect already running. */
+        fun startRoutine(ctx: Context, routineId: String) {
+            val i = Intent(ctx, EffectService::class.java).putExtra(EXTRA_EFFECT, Effect.ROUTINE.name).putExtra(EXTRA_ROUTINE, routineId)
+            if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
+        }
 
         /** All selected → one broadcast to the "All" group (perfect sync); otherwise each light. */
         fun fadeTargets(app: ArcApp): List<Target> {
             val all = app.store.lights.value.map { it.id }
-            val sel = (app.store.fadeSelection.value ?: all.toSet()).filter { it in all }
-            return if (sel.isNotEmpty() && sel.size == all.size) listOf(Target.ALL) else sel.sorted().map { Target.Light(it) }
+            val sel = (app.store.fadeSelection.value ?: all.toSet()).filter { it in all }.toSet()
+            return targetsFor(sel, all)
         }
 
         /** Starts [effect], replacing any effect already running. */
