@@ -32,7 +32,7 @@
             </intent-filter>
         </activity>
         <service
-            android:name=".flicker.FlickerService"
+            android:name=".flicker.EffectService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
     </application>

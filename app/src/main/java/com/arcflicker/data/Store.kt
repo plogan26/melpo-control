@@ -36,6 +36,68 @@ class Store(context: Context) {
         prefs.edit().putString("groupSel", ids.sorted().joinToString(",")).apply()
     }
 
+    private val _fadeSelection = MutableStateFlow(
+        prefs.getString("fadeSel", null)?.split(",")?.mapNotNull { it.toIntOrNull() }?.toSet()
+    )
+    /** Light ids picked on the Fade tab; null = never chosen (treated as all). */
+    val fadeSelection: StateFlow<Set<Int>?> = _fadeSelection
+
+    fun setFadeSelection(ids: Set<Int>) {
+        _fadeSelection.value = ids
+        prefs.edit().putString("fadeSel", ids.sorted().joinToString(",")).apply()
+    }
+
+    private val _savedColors = MutableStateFlow(colorList(prefs.getString("savedColors", null)))
+    /** Custom colours the user saved from the colour wheel. */
+    val savedColors: StateFlow<List<LightColor>> = _savedColors
+
+    /** Saves an RGB colour (ignored if already saved). Returns the saved entry. */
+    fun saveColor(c: LightColor): LightColor {
+        _savedColors.value.firstOrNull { it.r == c.r && it.g == c.g && it.b == c.b }?.let { return it }
+        var n = _savedColors.value.size + 1
+        while (_savedColors.value.any { it.label == "Saved $n" }) n++
+        val entry = c.copy(label = "Saved $n")
+        setSavedColors(_savedColors.value + entry)
+        return entry
+    }
+
+    fun setSavedColors(list: List<LightColor>) {
+        _savedColors.value = list
+        prefs.edit().putString("savedColors", colorJson(list)).apply()
+    }
+
+    private val _fade = MutableStateFlow(loadFade())
+    val fade: StateFlow<FadeParams> = _fade
+
+    fun setFade(p: FadeParams) {
+        _fade.value = p
+        val o = JSONObject().put("mode", p.mode.name).put("colors", JSONArray(colorJson(p.colors)))
+            .put("brightness", p.brightness.toDouble()).put("holdSec", p.holdSec.toDouble())
+            .put("fadeSec", p.fadeSec.toDouble()).put("fadeOnSec", p.fadeOnSec.toDouble())
+            .put("fadeOffSec", p.fadeOffSec.toDouble()).put("offSec", p.offSec.toDouble())
+        prefs.edit().putString("fade", o.toString()).apply()
+    }
+
+    private fun loadFade(): FadeParams = runCatching {
+        val o = JSONObject(prefs.getString("fade", null) ?: return FadeParams())
+        val d = FadeParams()
+        fun f(k: String, def: Float) = o.optDouble(k, def.toDouble()).toFloat()
+        FadeParams(
+            mode = runCatching { FadeMode.valueOf(o.getString("mode")) }.getOrDefault(d.mode),
+            colors = colorList(o.optJSONArray("colors")?.toString()),
+            brightness = f("brightness", d.brightness), holdSec = f("holdSec", d.holdSec),
+            fadeSec = f("fadeSec", d.fadeSec), fadeOnSec = f("fadeOnSec", d.fadeOnSec),
+            fadeOffSec = f("fadeOffSec", d.fadeOffSec), offSec = f("offSec", d.offSec),
+        )
+    }.getOrDefault(FadeParams())
+
+    private fun colorJson(list: List<LightColor>) = JSONArray().apply { list.forEach { put(it.toJson()) } }.toString()
+
+    private fun colorList(json: String?): List<LightColor> = runCatching {
+        val a = JSONArray(json ?: return emptyList())
+        (0 until a.length()).mapNotNull { i -> LightColor.fromJson(a.optJSONObject(i), LightColor.KEEP).takeIf { !it.keep } }
+    }.getOrDefault(emptyList())
+
     fun setKey(key: IntArray) {
         _key.value = key
         prefs.edit().putString("key", Fastcon.keyToString(key)).apply()

@@ -20,7 +20,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.arcflicker.ArcApp
 import com.arcflicker.data.LightColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -114,6 +117,12 @@ fun ColorWheelDialog(
                     drawCircle(Color.White, 10.dp.toPx(), pos, style = Stroke(2.dp.toPx()))
                 }
                 Spacer(Modifier.height(12.dp))
+                SavedColorsRow(color) { c ->
+                    val h = FloatArray(3).also { android.graphics.Color.RGBToHSV(c.r, c.g, c.b, it) }
+                    hue = h[0]; sat = h[1]
+                    onChange(LightColor.custom(c.r, c.g, c.b))
+                }
+                Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(40.dp, 24.dp).background(Color(color.r, color.g, color.b), RoundedCornerShape(4.dp)))
                     Spacer(Modifier.width(8.dp))
@@ -128,7 +137,7 @@ fun ColorWheelDialog(
 /** Edits a list of colours: tap one to remove it, tap a preset or the wheel to add one. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun PaletteEditor(colors: List<LightColor>, onChange: (List<LightColor>) -> Unit) {
+fun PaletteEditor(colors: List<LightColor>, allowDuplicates: Boolean = false, onChange: (List<LightColor>) -> Unit) {
     var showWheel by remember { mutableStateOf(false) }
     var picked by remember { mutableStateOf<LightColor?>(null) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -145,7 +154,7 @@ fun PaletteEditor(colors: List<LightColor>, onChange: (List<LightColor>) -> Unit
     }
     Text("Add a colour:", style = MaterialTheme.typography.bodySmall)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        LightColor.presets.filter { !it.keep && it !in colors }.forEach { c ->
+        LightColor.presets.filter { !it.keep && (allowDuplicates || it !in colors) }.forEach { c ->
             AssistChip(onClick = { onChange(colors + c) }, label = { Text(c.label) }, leadingIcon = { Swatch(c, 14) })
         }
         AssistChip(onClick = { picked = null; showWheel = true }, label = { Text("Colour wheel…") })
@@ -159,4 +168,31 @@ fun PaletteEditor(colors: List<LightColor>, onChange: (List<LightColor>) -> Unit
             onCancel = { showWheel = false },
         )
     }
+}
+
+/** "Saved colours" drop-down plus a Save button for the colour currently on the wheel. */
+@Composable
+private fun SavedColorsRow(current: LightColor, onPick: (LightColor) -> Unit) {
+    val store = (LocalContext.current.applicationContext as ArcApp).store
+    val saved by store.savedColors.collectAsStateWithLifecycle()
+    var open by remember { mutableStateOf(false) }
+    var note by remember { mutableStateOf<String?>(null) }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box {
+            OutlinedButton(onClick = { open = true }, enabled = saved.isNotEmpty()) {
+                Text(if (saved.isEmpty()) "No saved colours" else "Saved colours ▾")
+            }
+            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                saved.forEach { c ->
+                    DropdownMenuItem(
+                        text = { Text("${c.label}   R${c.r} G${c.g} B${c.b}") },
+                        leadingIcon = { Swatch(c, 18) },
+                        onClick = { open = false; note = null; onPick(c) },
+                    )
+                }
+            }
+        }
+        Button(onClick = { note = "Saved as \"${store.saveColor(current).label}\"" }) { Text("Save") }
+    }
+    note?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
 }

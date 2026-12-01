@@ -32,7 +32,10 @@ import com.arcflicker.data.FlickerParams
 import com.arcflicker.data.Light
 import com.arcflicker.data.LightColor
 import com.arcflicker.data.Presets
-import com.arcflicker.flicker.FlickerService
+import com.arcflicker.flicker.Effect
+import com.arcflicker.flicker.EffectService
+import com.arcflicker.data.FadeMode
+import com.arcflicker.data.FadeParams
 import com.arcflicker.protocol.Fastcon
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -65,10 +68,10 @@ private val neededPermissions: Array<String> = buildList {
 private fun Root(app: ArcApp) {
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {}
     LaunchedEffect(Unit) { permLauncher.launch(neededPermissions) }
-    var tab by rememberSaveable { mutableIntStateOf(if (app.store.key.value == null) 2 else 0) }
+    var tab by rememberSaveable { mutableIntStateOf(if (app.store.key.value == null) 3 else 0) }
     Column(Modifier.fillMaxSize().systemBarsPadding()) {
         TabRow(selectedTabIndex = tab) {
-            listOf("Lights", "Flicker", "Setup").forEachIndexed { i, t ->
+            listOf("Lights", "Flicker", "Fade", "Setup").forEachIndexed { i, t ->
                 Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) })
             }
         }
@@ -77,6 +80,7 @@ private fun Root(app: ArcApp) {
             when (tab) {
                 0 -> LightsTab(app)
                 1 -> FlickerTab(app)
+                2 -> FadeTab(app)
                 else -> SetupTab(app)
             }
         }
@@ -160,25 +164,7 @@ private fun GroupCard(app: ArcApp, lights: List<Light>) {
     Card {
         Column(Modifier.padding(12.dp)) {
             Text("Several lights at once", style = MaterialTheme.typography.titleMedium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                FilterChip(selected = everyone, onClick = {
-                    app.store.setGroupSelection(if (everyone) emptySet() else allIds.toSet())
-                }, label = { Text("All") })
-                lights.forEach { l ->
-                    FilterChip(selected = l.id in selected, onClick = {
-                        app.store.setGroupSelection(if (l.id in selected) selected - l.id else selected + l.id)
-                    }, label = { Text(l.name) })
-                }
-            }
-            Text(
-                when {
-                    lights.isEmpty() -> "Add lights on the Setup tab first."
-                    selected.isEmpty() -> "Tap lights above to choose which ones to control."
-                    everyone -> "All lights change together (sent to BRMesh's \"All\" group)."
-                    else -> "${selected.size} of ${allIds.size} lights selected."
-                },
-                style = MaterialTheme.typography.bodySmall,
-            )
+            LightSelector(lights, stored, app.store::setGroupSelection)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { send(color.at(brightness)) }, enabled = selected.isNotEmpty()) { Text("On") }
                 OutlinedButton(onClick = { send(Fastcon.lightOff()) }, enabled = selected.isNotEmpty()) { Text("Off") }
@@ -228,7 +214,8 @@ private fun LightCard(app: ArcApp, light: Light) {
 @Composable
 private fun FlickerTab(app: ArcApp) {
     val ctx = LocalContext.current
-    val running by FlickerService.running.collectAsStateWithLifecycle()
+    val effect by EffectService.running.collectAsStateWithLifecycle()
+    val running = effect == Effect.FLICKER
     val p by app.store.params.collectAsStateWithLifecycle()
     val lights by app.store.lights.collectAsStateWithLifecycle()
     val txs by app.store.tx.collectAsStateWithLifecycle()
@@ -236,12 +223,13 @@ private fun FlickerTab(app: ArcApp) {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(
-            onClick = { if (running) FlickerService.stop(ctx) else FlickerService.start(ctx) },
+            onClick = { if (running) EffectService.stop(ctx) else EffectService.start(ctx, Effect.FLICKER) },
             modifier = Modifier.fillMaxWidth().height(56.dp),
             enabled = running || lights.any { it.inFlicker },
             colors = if (running) ButtonDefaults.buttonColors(MaterialTheme.colorScheme.error) else ButtonDefaults.buttonColors(),
         ) { Text(if (running) "STOP FLICKER" else "START FLICKER", fontWeight = FontWeight.Bold) }
         if (running) Text("Changes below apply live. Changing which lights take part needs a stop and start.", style = MaterialTheme.typography.bodySmall)
+        if (effect == Effect.FADE) Text("Fade is running. Starting Flicker will stop it.", style = MaterialTheme.typography.bodySmall)
 
         Section("Presets")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -373,6 +361,18 @@ private fun SetupTab(app: ArcApp) {
             }) { Text("Add 1–4") }
         }
 
+        DangerButton("Remove all lights", "Remove all ${lights.size} lights from this app? (They stay paired in BRMesh.)", enabled = lights.isNotEmpty()) {
+            app.store.setLights(emptyList())
+        }
+
+        Section("Saved colours")
+        val saved by app.store.savedColors.collectAsStateWithLifecycle()
+        Text(if (saved.isEmpty()) "No saved colours. Use Save in the colour wheel to add some." else "${saved.size} saved: " + saved.joinToString { it.label },
+            style = MaterialTheme.typography.bodySmall)
+        DangerButton("Remove all saved colours", "Delete all ${saved.size} saved custom colours?", enabled = saved.isNotEmpty()) {
+            app.store.setSavedColors(emptyList())
+        }
+
         Section("3. Sending")
         LabeledSlider("Send time per command", tx.holdMs.toFloat(), 60f..2000f, { "${it.roundToInt()} ms" }) { v ->
             app.store.setTx(tx.copy(holdMs = v.roundToInt()))
@@ -413,5 +413,105 @@ private fun LabeledRange(
     Column {
         Row { Text(label, Modifier.weight(1f)); Text("${format(lo)} – ${format(hi)}") }
         RangeSlider(lo.coerceIn(range)..hi.coerceIn(range), { onChange(it.start, it.endInclusive) }, valueRange = range, steps = steps)
+    }
+}
+
+/** Chips to choose lights: "All" plus one per light. [stored] null means never chosen (= all). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun LightSelector(lights: List<Light>, stored: Set<Int>?, onChange: (Set<Int>) -> Unit) {
+    val allIds = lights.map { it.id }
+    val selected = (stored ?: allIds.toSet()).filter { it in allIds }.toSet()
+    val everyone = allIds.isNotEmpty() && selected.size == allIds.size
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FilterChip(selected = everyone, onClick = { onChange(if (everyone) emptySet() else allIds.toSet()) }, label = { Text("All") })
+        lights.forEach { l ->
+            FilterChip(selected = l.id in selected, onClick = {
+                onChange(if (l.id in selected) selected - l.id else selected + l.id)
+            }, label = { Text(l.name) })
+        }
+    }
+    Text(
+        when {
+            lights.isEmpty() -> "Add lights on the Setup tab first."
+            selected.isEmpty() -> "Tap lights above to choose which ones to control."
+            everyone -> "All lights change together (sent to BRMesh's \"All\" group)."
+            else -> "${selected.size} of ${allIds.size} lights selected."
+        },
+        style = MaterialTheme.typography.bodySmall,
+    )
+}
+
+/** A red outlined button that asks for confirmation before doing something destructive. */
+@Composable
+private fun DangerButton(label: String, question: String, enabled: Boolean = true, action: () -> Unit) {
+    var ask by remember { mutableStateOf(false) }
+    OutlinedButton(onClick = { ask = true }, enabled = enabled,
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text(label) }
+    if (ask) AlertDialog(
+        onDismissRequest = { ask = false },
+        text = { Text(question) },
+        confirmButton = { TextButton(onClick = { action(); ask = false }) { Text("Remove", color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton(onClick = { ask = false }) { Text("Cancel") } },
+    )
+}
+
+// ------------------------------------------------------------------ Fade tab
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun FadeTab(app: ArcApp) {
+    val ctx = LocalContext.current
+    val effect by EffectService.running.collectAsStateWithLifecycle()
+    val running = effect == Effect.FADE
+    val p by app.store.fade.collectAsStateWithLifecycle()
+    val lights by app.store.lights.collectAsStateWithLifecycle()
+    val sel by app.store.fadeSelection.collectAsStateWithLifecycle()
+    val txs by app.store.tx.collectAsStateWithLifecycle()
+    val anySelected = lights.any { it.id in (sel ?: lights.map { l -> l.id }.toSet()) }
+    fun set(f: (FadeParams) -> FadeParams) = app.store.setFade(f(app.store.fade.value))
+    val sec = { v: Float -> if (v < 10f) "%.1f s".format(v) else "${v.roundToInt()} s" }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Button(
+            onClick = { if (running) EffectService.stop(ctx) else EffectService.start(ctx, Effect.FADE) },
+            modifier = Modifier.fillMaxWidth().height(56.dp),
+            enabled = running || anySelected,
+            colors = if (running) ButtonDefaults.buttonColors(MaterialTheme.colorScheme.error) else ButtonDefaults.buttonColors(),
+        ) { Text(if (running) "STOP FADE" else "START FADE", fontWeight = FontWeight.Bold) }
+        if (running) Text("Timing and colour changes apply live. Changing which lights take part needs a stop and start.", style = MaterialTheme.typography.bodySmall)
+        if (effect == Effect.FLICKER) Text("Flicker is running. Starting Fade will stop it.", style = MaterialTheme.typography.bodySmall)
+
+        Section("Lights")
+        LightSelector(lights, sel, app.store::setFadeSelection)
+
+        Section("Mode")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FadeMode.entries.forEach { m -> FilterChip(selected = p.mode == m, onClick = { set { it.copy(mode = m) } }, label = { Text(m.label) }) }
+        }
+
+        Section("Colours, in order")
+        Text(
+            if (p.mode == FadeMode.ON_OFF) "Each on/off cycle uses the next colour. Leave empty to keep the lights' current colour."
+            else "Holds each colour, then fades to the next, looping back to the first. Add at least two. The same colour can appear more than once.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+        PaletteEditor(p.colors, allowDuplicates = true) { list -> set { it.copy(colors = list) } }
+        LabeledSlider("Brightness", p.brightness, 0.05f..1f, { "${(it * 100).roundToInt()}%" }) { v -> set { it.copy(brightness = v) } }
+
+        Section("Timing")
+        if (p.mode == FadeMode.ON_OFF) {
+            LabeledSlider("Fade on takes", p.fadeOnSec, 0f..30f, sec) { v -> set { it.copy(fadeOnSec = v) } }
+            LabeledSlider("Stays on for", p.holdSec, 0f..60f, sec) { v -> set { it.copy(holdSec = v) } }
+            LabeledSlider("Fade off takes", p.fadeOffSec, 0f..30f, sec) { v -> set { it.copy(fadeOffSec = v) } }
+            LabeledSlider("Stays off for", p.offSec, 0f..60f, sec) { v -> set { it.copy(offSec = v) } }
+        } else {
+            LabeledSlider("Time on each colour", p.holdSec, 0f..60f, sec) { v -> set { it.copy(holdSec = v) } }
+            LabeledSlider("Fade to next colour takes", p.fadeSec, 0f..30f, sec) { v -> set { it.copy(fadeSec = v) } }
+            if (p.colors.size < 2) Text("Add at least two colours for colour fading.", color = MaterialTheme.colorScheme.error)
+        }
+        Text("Fades move in steps of about ${txs.holdMs} ms (the send time on the Setup tab). Lower it for smoother fades if your lights keep up.",
+            style = MaterialTheme.typography.bodySmall)
+        Spacer(Modifier.height(24.dp))
     }
 }

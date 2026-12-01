@@ -102,3 +102,20 @@ object Presets {
         ),
     )
 }
+
+enum class FadeMode(val label: String) { ON_OFF("Fade on / off"), COLOURS("Colour to colour") }
+
+data class FadeParams(
+    val mode: FadeMode = FadeMode.ON_OFF,
+    /** Colours in order. On/off mode uses the next one each cycle; empty = keep the light's colour. */
+    val colors: List<LightColor> = emptyList(),
+    val brightness: Float = 1f,
+    /** Time fully on (on/off mode) or time on each colour (colour mode), seconds. */
+    val holdSec: Float = 2f,
+    /** Colour mode: time to fade from one colour to the next, seconds. */
+    val fadeSec: Float = 2f,
+    /** On/off mode: fade-on time, fade-off time and time fully off, seconds. */
+    val fadeOnSec: Float = 1.5f,
+    val fadeOffSec: Float = 1.5f,
+    val offSec: Float = 1f,
+)

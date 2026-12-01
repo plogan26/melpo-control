@@ -4,6 +4,7 @@ import android.app.Application
 import com.arcflicker.ble.KeySniffer
 import com.arcflicker.ble.Transmitter
 import com.arcflicker.data.Store
+import com.arcflicker.flicker.FadeEngine
 import com.arcflicker.flicker.FlickerEngine
 
 class ArcApp : Application() {
@@ -11,6 +12,7 @@ class ArcApp : Application() {
     lateinit var transmitter: Transmitter; private set
     lateinit var sniffer: KeySniffer; private set
     lateinit var engine: FlickerEngine; private set
+    lateinit var fadeEngine: FadeEngine; private set
 
     override fun onCreate() {
         super.onCreate()
@@ -18,5 +20,6 @@ class ArcApp : Application() {
         transmitter = Transmitter(this, store)
         sniffer = KeySniffer(this)
         engine = FlickerEngine(store.params, transmitter::send)
+        fadeEngine = FadeEngine(store.fade, { store.tx.value.holdMs.toLong() }, transmitter::send)
     }
 }
