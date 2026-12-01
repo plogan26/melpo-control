@@ -152,7 +152,7 @@ class Transmitter(context: Context, private val store: Store) {
             when (slot.state) {
                 State.NONE -> {
                     slot.state = State.STARTING
-                    advertiser.startAdvertisingSet(params(), data, null, null, null, slot.callback)
+                    advertiser.startAdvertisingSet(params(), data, AdvertiseData.Builder().build(), null, null, slot.callback)
                 }
                 State.READY -> {
                     slot.set?.setAdvertisingData(data)
@@ -168,10 +168,18 @@ class Transmitter(context: Context, private val store: Store) {
         }
     }
 
+    /*
+     * The lights' receivers don't run a real BLE stack: they look for raw bits at a fixed spot
+     * in the over-the-air packet. The payload is pre-scrambled to cancel BLE's channel-37
+     * whitening, which only lines up if it starts exactly 15 bytes into the PDU:
+     * header(2) + address(6) + flags(3) + manufacturer header(4). Android only adds the
+     * 3-byte flags field to connectable advertisements, so this must be connectable
+     * (and legacy connectable advertising must also be scannable). Total = 31 bytes, the max.
+     */
     private fun params() = AdvertisingSetParameters.Builder()
         .setLegacyMode(true)
-        .setConnectable(false)
-        .setScannable(false)
+        .setConnectable(true)
+        .setScannable(true)
         .setInterval(AdvertisingSetParameters.INTERVAL_MIN) // ~100 ms, the fastest Android allows
         .setTxPowerLevel(AdvertisingSetParameters.TX_POWER_HIGH)
         .build()

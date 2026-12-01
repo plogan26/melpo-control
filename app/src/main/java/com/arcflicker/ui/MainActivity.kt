@@ -153,7 +153,7 @@ private fun LightCard(app: ArcApp, light: Light) {
                     scope.launch {
                         repeat(3) {
                             tx.send(target, Fastcon.lightOff()); delay(400)
-                            tx.send(target, LightColor.COOL.at(1f)); delay(400)
+                            tx.send(target, LightColor.ARC.at(1f)); delay(400)
                         }
                         tx.send(target, color.at(brightness))
                     }
