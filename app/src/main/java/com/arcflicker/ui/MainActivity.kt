@@ -120,7 +120,15 @@ private fun StatusBanner(app: ArcApp) {
 private fun LightsTab(app: ArcApp) {
     val lights by app.store.lights.collectAsStateWithLifecycle()
     val tx = app.transmitter
+    val sent by tx.sent.collectAsStateWithLifecycle()
+    val working by tx.workingAdvertisers.collectAsStateWithLifecycle()
+    val txs by app.store.tx.collectAsStateWithLifecycle()
+    val key by app.store.key.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+            "Diagnostics: commands sent $sent · broadcasters working $working · send time ${txs.holdMs} ms · key ${key?.let { Fastcon.keyToString(it) } ?: "none"}",
+            style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace,
+        )
         Card {
             Column(Modifier.padding(12.dp)) {
                 Text("All lights", style = MaterialTheme.typography.titleMedium)
@@ -318,7 +326,7 @@ private fun SetupTab(app: ArcApp) {
         }
 
         Section("3. Sending")
-        LabeledSlider("Send time per command", tx.holdMs.toFloat(), 60f..500f, { "${it.roundToInt()} ms" }) { v ->
+        LabeledSlider("Send time per command", tx.holdMs.toFloat(), 60f..2000f, { "${it.roundToInt()} ms" }) { v ->
             app.store.setTx(tx.copy(holdMs = v.roundToInt()))
         }
         Text("How long each command is broadcast. Raise it if lights sometimes miss a command; lower it for snappier flicker.", style = MaterialTheme.typography.bodySmall)

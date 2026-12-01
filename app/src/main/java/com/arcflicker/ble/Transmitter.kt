@@ -52,6 +52,10 @@ class Transmitter(context: Context, private val store: Store) {
     /** Last problem worth showing to the user, or null. */
     val error: StateFlow<String?> = _error
 
+    private val _sent = MutableStateFlow(0)
+    /** Number of commands handed to the Bluetooth stack. */
+    val sent: StateFlow<Int> = _sent
+
     private val _workingAdvertisers = MutableStateFlow(0)
     val workingAdvertisers: StateFlow<Int> = _workingAdvertisers
 
@@ -77,6 +81,14 @@ class Transmitter(context: Context, private val store: Store) {
                     }
                     updateCount(); wake.trySend(Unit)
                 }
+            }
+
+            override fun onAdvertisingDataSet(set: AdvertisingSet?, status: Int) {
+                if (status != ADVERTISE_SUCCESS) _error.value = "Phone rejected the broadcast data (error $status)."
+            }
+
+            override fun onAdvertisingEnabled(set: AdvertisingSet?, enable: Boolean, status: Int) {
+                if (status != ADVERTISE_SUCCESS) _error.value = "Phone could not ${if (enable) "start" else "stop"} broadcasting (error $status)."
             }
 
             override fun onAdvertisingSetStopped(set: AdvertisingSet?) {
@@ -160,6 +172,7 @@ class Transmitter(context: Context, private val store: Store) {
                 }
                 else -> return false
             }
+            _sent.value++
             true
         } catch (e: SecurityException) {
             _error.value = "Bluetooth permission not granted."
