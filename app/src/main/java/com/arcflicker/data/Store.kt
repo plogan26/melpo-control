@@ -41,12 +41,12 @@ class Store(context: Context) {
     fun setParams(p: FlickerParams) {
         _params.value = p
         val o = JSONObject()
-            .put("baseColor", p.baseColor.name).put("baseBrightness", p.baseBrightness.toDouble())
+            .put("baseColor", p.baseColor.toJson()).put("baseBrightness", p.baseBrightness.toDouble())
             .put("calmMinSec", p.calmMinSec.toDouble()).put("calmMaxSec", p.calmMaxSec.toDouble())
             .put("burstMin", p.burstMin).put("burstMax", p.burstMax)
             .put("stepMinMs", p.stepMinMs).put("stepMaxMs", p.stepMaxMs)
             .put("dimLevel", p.dimLevel.toDouble()).put("flashChance", p.flashChance.toDouble())
-            .put("flashColor", p.flashColor.name).put("blackoutChance", p.blackoutChance.toDouble())
+            .put("flashColor", p.flashColor.toJson()).put("blackoutChance", p.blackoutChance.toDouble())
             .put("blackoutMaxSec", p.blackoutMaxSec.toDouble()).put("surgeEverySec", p.surgeEverySec.toDouble())
         prefs.edit().putString("params", o.toString()).apply()
     }
@@ -68,7 +68,7 @@ class Store(context: Context) {
         val o = JSONObject(prefs.getString("params", null) ?: return FlickerParams())
         val d = FlickerParams()
         fun f(k: String, def: Float) = o.optDouble(k, def.toDouble()).toFloat()
-        fun c(k: String, def: LightColor) = runCatching { LightColor.valueOf(o.getString(k)) }.getOrDefault(def)
+        fun c(k: String, def: LightColor) = LightColor.fromJson(o.optJSONObject(k), def)
         FlickerParams(
             baseColor = c("baseColor", d.baseColor), baseBrightness = f("baseBrightness", d.baseBrightness),
             calmMinSec = f("calmMinSec", d.calmMinSec), calmMaxSec = f("calmMaxSec", d.calmMaxSec),

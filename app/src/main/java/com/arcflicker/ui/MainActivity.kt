@@ -368,13 +368,3 @@ private fun LabeledRange(
         RangeSlider(lo.coerceIn(range)..hi.coerceIn(range), { onChange(it.start, it.endInclusive) }, valueRange = range, steps = steps)
     }
 }
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ColorChips(selected: LightColor, onPick: (LightColor) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        LightColor.entries.forEach { c ->
-            FilterChip(selected = c == selected, onClick = { onPick(c) }, label = { Text(c.label) })
-        }
-    }
-}

@@ -1,29 +1,52 @@
 package com.arcflicker.data
 
 import com.arcflicker.protocol.Fastcon
+import org.json.JSONObject
 
 /**
- * A colour as the lights understand it: RGB channels (0-255) plus warm/cold white LEDs.
- * The white channels appear to use 0-127: the only white command captured from the BRMesh
- * app is ...7f 7f, and 255 is ignored by the lights.
+ * A colour as the lights understand it: RGB channels (0-255) plus white LEDs.
+ * On these lights only white = 7f/7f (both white channels at 127) has been seen to work.
+ * [keep] sends brightness only, so the light keeps whatever colour it already has.
  */
-enum class LightColor(val label: String, val r: Int, val g: Int, val b: Int, val warm: Int, val cold: Int) {
-    /** Sends brightness only, so the light keeps whatever colour it already has. */
-    KEEP("Keep current colour", -1, -1, -1, -1, -1),
-    WARM("Warm white", 0, 0, 0, 127, 0),
-    NEUTRAL("Neutral white", 0, 0, 0, 127, 127),
-    COOL("Cool white", 0, 0, 0, 0, 127),
-    ARC("Arc blue-white", 90, 130, 255, 0, 127),
-    BLUE("Blue", 0, 0, 255, 0, 0),
-    CYAN("Cyan", 0, 255, 255, 0, 0),
-    PURPLE("Purple", 150, 0, 255, 0, 0),
-    RED("Red", 255, 0, 0, 0, 0),
-    ORANGE("Orange", 255, 70, 0, 0, 0),
-    YELLOW("Yellow", 255, 170, 0, 0, 0),
-    GREEN("Green", 0, 255, 0, 0, 0);
-
+data class LightColor(
+    val label: String,
+    val r: Int, val g: Int, val b: Int,
+    val warm: Int = 0, val cold: Int = 0,
+    val keep: Boolean = false,
+) {
     fun at(brightness: Float): IntArray =
-        if (this == KEEP) Fastcon.lightBrightness(brightness) else Fastcon.lightOn(brightness, r, g, b, warm, cold)
+        if (keep) Fastcon.lightBrightness(brightness) else Fastcon.lightOn(brightness, r, g, b, warm, cold)
+
+    val isCustom get() = label == CUSTOM
+
+    fun toJson(): JSONObject = JSONObject().put("label", label).put("r", r).put("g", g).put("b", b)
+        .put("warm", warm).put("cold", cold).put("keep", keep)
+
+    companion object {
+        const val CUSTOM = "Custom"
+        val KEEP = LightColor("Keep current colour", 0, 0, 0, keep = true)
+        val WHITE = LightColor("White", 0, 0, 0, 127, 127)
+        val ARC = LightColor("Arc blue", 110, 150, 255)
+        val presets = listOf(
+            KEEP, WHITE, ARC,
+            LightColor("Blue", 0, 0, 255),
+            LightColor("Cyan", 0, 255, 255),
+            LightColor("Purple", 150, 0, 255),
+            LightColor("Red", 255, 0, 0),
+            LightColor("Orange", 255, 70, 0),
+            LightColor("Yellow", 255, 170, 0),
+            LightColor("Green", 0, 255, 0),
+        )
+
+        fun custom(r: Int, g: Int, b: Int) = LightColor(CUSTOM, r, g, b)
+
+        fun fromJson(o: JSONObject?, default: LightColor): LightColor = o?.let {
+            runCatching {
+                LightColor(it.getString("label"), it.getInt("r"), it.getInt("g"), it.getInt("b"),
+                    it.optInt("warm"), it.optInt("cold"), it.optBoolean("keep"))
+            }.getOrNull()
+        } ?: default
+    }
 }
 
 data class Light(val id: Int, val name: String, val inFlicker: Boolean = true)
@@ -63,17 +86,17 @@ object Presets {
     val all: List<Pair<String, FlickerParams>> = listOf(
         "Electrical arc" to FlickerParams(),
         "Failing fluorescent" to FlickerParams(
-            baseColor = LightColor.COOL, baseBrightness = 0.9f, calmMinSec = 0.5f, calmMaxSec = 4f,
+            baseColor = LightColor.WHITE, baseBrightness = 0.9f, calmMinSec = 0.5f, calmMaxSec = 4f,
             burstMin = 1, burstMax = 5, stepMinMs = 40, stepMaxMs = 160, dimLevel = 0f,
             flashChance = 0f, blackoutChance = 0.2f, blackoutMaxSec = 3f,
         ),
         "Dying bulb" to FlickerParams(
-            baseColor = LightColor.WARM, baseBrightness = 0.7f, calmMinSec = 2f, calmMaxSec = 10f,
+            baseColor = LightColor.KEEP, baseBrightness = 0.7f, calmMinSec = 2f, calmMaxSec = 10f,
             burstMin = 1, burstMax = 3, stepMinMs = 150, stepMaxMs = 600, dimLevel = 0.15f,
             flashChance = 0f, blackoutChance = 0.05f, blackoutMaxSec = 1.5f,
         ),
         "Power surge" to FlickerParams(
-            baseColor = LightColor.NEUTRAL, calmMinSec = 3f, calmMaxSec = 15f, burstMin = 2,
+            baseColor = LightColor.WHITE, calmMinSec = 3f, calmMaxSec = 15f, burstMin = 2,
             burstMax = 6, flashChance = 0.5f, blackoutChance = 0.15f, surgeEverySec = 20f,
         ),
     )
