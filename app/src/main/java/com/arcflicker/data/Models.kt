@@ -2,14 +2,18 @@ package com.arcflicker.data
 
 import com.arcflicker.protocol.Fastcon
 
-/** A colour as the lights understand it: RGB channels plus warm/cold white LEDs. */
+/**
+ * A colour as the lights understand it: RGB channels (0-255) plus warm/cold white LEDs.
+ * The white channels appear to use 0-127: the only white command captured from the BRMesh
+ * app is ...7f 7f, and 255 is ignored by the lights.
+ */
 enum class LightColor(val label: String, val r: Int, val g: Int, val b: Int, val warm: Int, val cold: Int) {
     /** Sends brightness only, so the light keeps whatever colour it already has. */
     KEEP("Keep current colour", -1, -1, -1, -1, -1),
-    WARM("Warm white", 0, 0, 0, 255, 0),
-    NEUTRAL("Neutral white", 0, 0, 0, 160, 160),
-    COOL("Cool white", 0, 0, 0, 0, 255),
-    ARC("Arc blue-white", 90, 130, 255, 0, 255),
+    WARM("Warm white", 0, 0, 0, 127, 0),
+    NEUTRAL("Neutral white", 0, 0, 0, 127, 127),
+    COOL("Cool white", 0, 0, 0, 0, 127),
+    ARC("Arc blue-white", 90, 130, 255, 0, 127),
     BLUE("Blue", 0, 0, 255, 0, 0),
     CYAN("Cyan", 0, 255, 255, 0, 0),
     PURPLE("Purple", 150, 0, 255, 0, 0),

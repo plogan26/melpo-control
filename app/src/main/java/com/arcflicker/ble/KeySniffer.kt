@@ -19,7 +19,7 @@ import kotlinx.coroutines.flow.StateFlow
 class KeySniffer(context: Context) {
     private val btManager = context.getSystemService(BluetoothManager::class.java)
 
-    data class Result(val key: String, val lightIds: Set<Int>, val packets: Int)
+    data class Result(val key: String, val lightIds: Set<Int>, val packets: Int, val lastCommand: String)
 
     private val _result = MutableStateFlow<Result?>(null)
     val result: StateFlow<Result?> = _result
@@ -36,6 +36,7 @@ class KeySniffer(context: Context) {
                 key,
                 (prev?.lightIds ?: emptySet()) + listOfNotNull(d.lightId),
                 (prev?.packets ?: 0) + 1,
+                d.inner.joinToString(" ") { "%02x".format(it) },
             )
         }
     }

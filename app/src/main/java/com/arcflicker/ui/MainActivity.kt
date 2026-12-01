@@ -277,6 +277,7 @@ private fun SetupTab(app: ArcApp) {
                 Column(Modifier.padding(12.dp)) {
                     Text("Heard key ${s.key} (${s.packets} packets)", fontFamily = FontFamily.Monospace)
                     if (s.lightIds.isNotEmpty()) Text("Light ids seen: ${s.lightIds.sorted().joinToString()}")
+                    SelectionContainer { Text("Last command: ${s.lastCommand}", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { Fastcon.parseKey(s.key)?.let { app.store.setKey(it) } }) { Text("Use this key") }
                         if (s.lightIds.isNotEmpty()) OutlinedButton(onClick = {
