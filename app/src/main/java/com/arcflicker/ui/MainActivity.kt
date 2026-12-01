@@ -30,6 +30,7 @@ import com.arcflicker.ArcApp
 import com.arcflicker.ble.Target
 import com.arcflicker.data.FlickerParams
 import com.arcflicker.data.Light
+import com.arcflicker.data.LightCollection
 import com.arcflicker.data.LightColor
 import com.arcflicker.data.Presets
 import com.arcflicker.flicker.Effect
@@ -164,7 +165,8 @@ private fun GroupCard(app: ArcApp, lights: List<Light>) {
     Card {
         Column(Modifier.padding(12.dp)) {
             Text("Several lights at once", style = MaterialTheme.typography.titleMedium)
-            LightSelector(lights, stored, app.store::setGroupSelection)
+            val collections by app.store.collections.collectAsStateWithLifecycle()
+            LightSelector(lights, stored, collections, app.store::setGroupSelection)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { send(color.at(brightness)) }, enabled = selected.isNotEmpty()) { Text("On") }
                 OutlinedButton(onClick = { send(Fastcon.lightOff()) }, enabled = selected.isNotEmpty()) { Text("Off") }
@@ -238,6 +240,10 @@ private fun FlickerTab(app: ArcApp) {
 
         Section("Lights taking part")
         if (lights.isEmpty()) Text("Add lights on the Setup tab first.")
+        val collections by app.store.collections.collectAsStateWithLifecycle()
+        CollectionChips(collections, lights, lights.filter { it.inFlicker }.map { it.id }.toSet()) { ids ->
+            app.store.setLights(app.store.lights.value.map { it.copy(inFlicker = it.id in ids) })
+        }
         lights.forEach { l ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(l.inFlicker, onCheckedChange = { c ->
@@ -365,6 +371,8 @@ private fun SetupTab(app: ArcApp) {
             app.store.setLights(emptyList())
         }
 
+        CollectionsEditor(app, lights)
+
         Section("Saved colours")
         val saved by app.store.savedColors.collectAsStateWithLifecycle()
         Text(if (saved.isEmpty()) "No saved colours. Use Save in the colour wheel to add some." else "${saved.size} saved: " + saved.joinToString { it.label },
@@ -419,10 +427,11 @@ private fun LabeledRange(
 /** Chips to choose lights: "All" plus one per light. [stored] null means never chosen (= all). */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LightSelector(lights: List<Light>, stored: Set<Int>?, onChange: (Set<Int>) -> Unit) {
+private fun LightSelector(lights: List<Light>, stored: Set<Int>?, collections: List<LightCollection>, onChange: (Set<Int>) -> Unit) {
     val allIds = lights.map { it.id }
     val selected = (stored ?: allIds.toSet()).filter { it in allIds }.toSet()
     val everyone = allIds.isNotEmpty() && selected.size == allIds.size
+    CollectionChips(collections, lights, selected, onChange)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         FilterChip(selected = everyone, onClick = { onChange(if (everyone) emptySet() else allIds.toSet()) }, label = { Text("All") })
         lights.forEach { l ->
@@ -483,7 +492,8 @@ private fun FadeTab(app: ArcApp) {
         if (effect == Effect.FLICKER) Text("Flicker is running. Starting Fade will stop it.", style = MaterialTheme.typography.bodySmall)
 
         Section("Lights")
-        LightSelector(lights, sel, app.store::setFadeSelection)
+        val collections by app.store.collections.collectAsStateWithLifecycle()
+        LightSelector(lights, sel, collections, app.store::setFadeSelection)
 
         Section("Mode")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -513,5 +523,64 @@ private fun FadeTab(app: ArcApp) {
         Text("Fades move in steps of about ${txs.holdMs} ms (the send time on the Setup tab). Lower it for smoother fades if your lights keep up.",
             style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+/** One chip per collection; tapping selects exactly that collection's lights. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CollectionChips(collections: List<LightCollection>, lights: List<Light>, selected: Set<Int>, onChange: (Set<Int>) -> Unit) {
+    val known = lights.map { it.id }.toSet()
+    val usable = collections.map { it to (it.ids intersect known) }.filter { it.second.isNotEmpty() }
+    if (usable.isEmpty()) return
+    Text("Collections:", style = MaterialTheme.typography.bodySmall)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        usable.forEach { (c, ids) ->
+            FilterChip(selected = selected == ids, onClick = { onChange(ids) }, label = { Text("${c.name} (${ids.size})") })
+        }
+    }
+}
+
+/** Setup-tab section to create collections, choose their lights, and delete them. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CollectionsEditor(app: ArcApp, lights: List<Light>) {
+    val collections by app.store.collections.collectAsStateWithLifecycle()
+    fun update(list: List<LightCollection>) = app.store.setCollections(list)
+
+    Section("Collections")
+    Text("Name a group of lights, such as Basement, then tap lights to add or remove them. Collections show up on the Lights, Flicker and Fade tabs.",
+        style = MaterialTheme.typography.bodySmall)
+    collections.forEachIndexed { i, c ->
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(c.name, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                    DangerButton("Delete", "Delete the collection \"${c.name}\"? The lights themselves are kept.") {
+                        update(collections.filterIndexed { j, _ -> j != i })
+                    }
+                }
+                if (lights.isEmpty()) Text("Add lights first.", style = MaterialTheme.typography.bodySmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    lights.forEach { l ->
+                        val inIt = l.id in c.ids
+                        FilterChip(selected = inIt, onClick = {
+                            update(collections.mapIndexed { j, x -> if (j == i) x.copy(ids = if (inIt) x.ids - l.id else x.ids + l.id) else x })
+                        }, label = { Text(l.name) })
+                    }
+                }
+            }
+        }
+    }
+    var newName by remember { mutableStateOf("") }
+    val clean = newName.trim()
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        OutlinedTextField(newName, { newName = it.take(30) }, Modifier.weight(1f), label = { Text("New collection name") }, singleLine = true)
+        Spacer(Modifier.width(8.dp))
+        Button(onClick = { update(collections + LightCollection(clean, emptySet())); newName = "" },
+            enabled = clean.isNotEmpty() && collections.none { it.name.equals(clean, ignoreCase = true) }) { Text("Create") }
+    }
+    DangerButton("Remove all collections", "Delete all ${collections.size} collections? The lights themselves are kept.", enabled = collections.isNotEmpty()) {
+        update(emptyList())
     }
 }

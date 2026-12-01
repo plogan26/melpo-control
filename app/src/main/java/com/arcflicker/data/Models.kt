@@ -119,3 +119,6 @@ data class FadeParams(
     val fadeOffSec: Float = 1.5f,
     val offSec: Float = 1f,
 )
+
+/** A named set of lights, e.g. "Basement". */
+data class LightCollection(val name: String, val ids: Set<Int>)

@@ -98,6 +98,26 @@ class Store(context: Context) {
         (0 until a.length()).mapNotNull { i -> LightColor.fromJson(a.optJSONObject(i), LightColor.KEEP).takeIf { !it.keep } }
     }.getOrDefault(emptyList())
 
+    private val _collections = MutableStateFlow(loadCollections())
+    /** Named sets of lights, e.g. "Basement". */
+    val collections: StateFlow<List<LightCollection>> = _collections
+
+    fun setCollections(list: List<LightCollection>) {
+        _collections.value = list
+        val arr = JSONArray()
+        list.forEach { c -> arr.put(JSONObject().put("name", c.name).put("ids", JSONArray(c.ids.sorted()))) }
+        prefs.edit().putString("collections", arr.toString()).apply()
+    }
+
+    private fun loadCollections(): List<LightCollection> = runCatching {
+        val arr = JSONArray(prefs.getString("collections", "[]"))
+        (0 until arr.length()).map { i ->
+            val o = arr.getJSONObject(i)
+            val ids = o.getJSONArray("ids")
+            LightCollection(o.getString("name"), (0 until ids.length()).map { ids.getInt(it) }.toSet())
+        }
+    }.getOrDefault(emptyList())
+
     fun setKey(key: IntArray) {
         _key.value = key
         prefs.edit().putString("key", Fastcon.keyToString(key)).apply()
