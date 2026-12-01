@@ -129,18 +129,65 @@ private fun LightsTab(app: ArcApp) {
             "Diagnostics: commands sent $sent · broadcasters working $working · send time ${txs.holdMs} ms · key ${key?.let { Fastcon.keyToString(it) } ?: "none"}",
             style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace,
         )
-        Card {
-            Column(Modifier.padding(12.dp)) {
-                Text("All lights", style = MaterialTheme.typography.titleMedium)
-                Text("Uses the BRMesh app's \"All\" group.", style = MaterialTheme.typography.bodySmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(onClick = { tx.send(Target.ALL, Fastcon.lightBrightness(1f)) }) { Text("On") }
-                    OutlinedButton(onClick = { tx.send(Target.ALL, Fastcon.lightOff()) }) { Text("Off") }
-                }
-            }
-        }
+        GroupCard(app, lights)
         if (lights.isEmpty()) Text("No lights added yet. Add them on the Setup tab.")
         lights.forEach { LightCard(app, it) }
+    }
+}
+
+/** Controls a chosen set of lights together: colour, brightness, on/off. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun GroupCard(app: ArcApp, lights: List<Light>) {
+    val tx = app.transmitter
+    val stored by app.store.groupSelection.collectAsStateWithLifecycle()
+    val allIds = lights.map { it.id }
+    // Nothing saved yet means "all lights"
+    val selected = (stored ?: allIds.toSet()).filter { it in allIds }.toSet()
+    val everyone = allIds.isNotEmpty() && selected.size == allIds.size
+    var brightness by remember { mutableFloatStateOf(1f) }
+    var color by remember { mutableStateOf(LightColor.KEEP) }
+
+    fun send(data: IntArray) {
+        when {
+            selected.isEmpty() -> return
+            // One broadcast for everybody, so they all change at the same instant
+            everyone -> tx.send(Target.ALL, data)
+            else -> selected.sorted().forEach { tx.send(Target.Light(it), data) }
+        }
+    }
+
+    Card {
+        Column(Modifier.padding(12.dp)) {
+            Text("Several lights at once", style = MaterialTheme.typography.titleMedium)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(selected = everyone, onClick = {
+                    app.store.setGroupSelection(if (everyone) emptySet() else allIds.toSet())
+                }, label = { Text("All") })
+                lights.forEach { l ->
+                    FilterChip(selected = l.id in selected, onClick = {
+                        app.store.setGroupSelection(if (l.id in selected) selected - l.id else selected + l.id)
+                    }, label = { Text(l.name) })
+                }
+            }
+            Text(
+                when {
+                    lights.isEmpty() -> "Add lights on the Setup tab first."
+                    selected.isEmpty() -> "Tap lights above to choose which ones to control."
+                    everyone -> "All lights change together (sent to BRMesh's \"All\" group)."
+                    else -> "${selected.size} of ${allIds.size} lights selected."
+                },
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { send(color.at(brightness)) }, enabled = selected.isNotEmpty()) { Text("On") }
+                OutlinedButton(onClick = { send(Fastcon.lightOff()) }, enabled = selected.isNotEmpty()) { Text("Off") }
+            }
+            LabeledSlider("Brightness", brightness, 0.01f..1f, { "${(it * 100).roundToInt()}%" }) {
+                brightness = it; send(color.at(it))
+            }
+            ColorChips(color) { color = it; send(it.at(brightness)) }
+        }
     }
 }
 

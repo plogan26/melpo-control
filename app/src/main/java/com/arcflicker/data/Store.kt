@@ -25,6 +25,17 @@ class Store(context: Context) {
     )
     val tx: StateFlow<TxSettings> = _tx
 
+    private val _groupSelection = MutableStateFlow(
+        prefs.getString("groupSel", null)?.split(",")?.mapNotNull { it.toIntOrNull() }?.toSet()
+    )
+    /** Light ids picked in the "several lights" card; null = never chosen (treated as all). */
+    val groupSelection: StateFlow<Set<Int>?> = _groupSelection
+
+    fun setGroupSelection(ids: Set<Int>) {
+        _groupSelection.value = ids
+        prefs.edit().putString("groupSel", ids.sorted().joinToString(",")).apply()
+    }
+
     fun setKey(key: IntArray) {
         _key.value = key
         prefs.edit().putString("key", Fastcon.keyToString(key)).apply()
