@@ -273,9 +273,9 @@ private fun FlickerTab(app: ArcApp) {
 
         Section("Character")
         LabeledSlider("Dark level during flicker", p.dimLevel, 0f..0.6f, { if (it <= 0.01f) "off" else "${(it * 100).roundToInt()}%" }) { v -> set { it.copy(dimLevel = v) } }
-        LabeledSlider("Arc flash chance", p.flashChance, 0f..1f, { "${(it * 100).roundToInt()}%" }) { v -> set { it.copy(flashChance = v) } }
-        Text("Flash colour", style = MaterialTheme.typography.bodyMedium)
-        ColorChips(p.flashColor) { c -> set { it.copy(flashColor = c) } }
+        LabeledSlider("Colour flash chance", p.flashChance, 0f..1f, { "${(it * 100).roundToInt()}%" }) { v -> set { it.copy(flashChance = v) } }
+        Text("Flash colours (each flash picks one at random; tap a colour to remove it)", style = MaterialTheme.typography.bodyMedium)
+        PaletteEditor(p.flashColors) { list -> set { it.copy(flashColors = list) } }
         LabeledSlider("Blackout chance", p.blackoutChance, 0f..1f, { "${(it * 100).roundToInt()}%" }) { v -> set { it.copy(blackoutChance = v) } }
         LabeledSlider("Longest blackout", p.blackoutMaxSec, 0.3f..10f, { "%.1f s".format(it) }) { v -> set { it.copy(blackoutMaxSec = v) } }
         LabeledSlider("All-lights surge, about every", p.surgeEverySec, 0f..120f, { if (it < 1f) "never" else "${it.roundToInt()} s" }) { v -> set { it.copy(surgeEverySec = if (v < 1f) 0f else v) } }

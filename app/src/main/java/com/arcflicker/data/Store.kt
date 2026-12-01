@@ -57,7 +57,7 @@ class Store(context: Context) {
             .put("burstMin", p.burstMin).put("burstMax", p.burstMax)
             .put("stepMinMs", p.stepMinMs).put("stepMaxMs", p.stepMaxMs)
             .put("dimLevel", p.dimLevel.toDouble()).put("flashChance", p.flashChance.toDouble())
-            .put("flashColor", p.flashColor.toJson()).put("blackoutChance", p.blackoutChance.toDouble())
+            .put("flashColors", JSONArray().apply { p.flashColors.forEach { put(it.toJson()) } }).put("blackoutChance", p.blackoutChance.toDouble())
             .put("blackoutMaxSec", p.blackoutMaxSec.toDouble()).put("surgeEverySec", p.surgeEverySec.toDouble())
         prefs.edit().putString("params", o.toString()).apply()
     }
@@ -86,7 +86,8 @@ class Store(context: Context) {
             burstMin = o.optInt("burstMin", d.burstMin), burstMax = o.optInt("burstMax", d.burstMax),
             stepMinMs = o.optInt("stepMinMs", d.stepMinMs), stepMaxMs = o.optInt("stepMaxMs", d.stepMaxMs),
             dimLevel = f("dimLevel", d.dimLevel), flashChance = f("flashChance", d.flashChance),
-            flashColor = c("flashColor", d.flashColor), blackoutChance = f("blackoutChance", d.blackoutChance),
+            flashColors = o.optJSONArray("flashColors")?.let { a -> (0 until a.length()).mapNotNull { i -> LightColor.fromJson(a.optJSONObject(i), LightColor.KEEP).takeIf { !it.keep } } }
+                ?: o.optJSONObject("flashColor")?.let { listOf(LightColor.fromJson(it, LightColor.ARC)) } ?: d.flashColors, blackoutChance = f("blackoutChance", d.blackoutChance),
             blackoutMaxSec = f("blackoutMaxSec", d.blackoutMaxSec), surgeEverySec = f("surgeEverySec", d.surgeEverySec),
         )
     }.getOrDefault(FlickerParams())

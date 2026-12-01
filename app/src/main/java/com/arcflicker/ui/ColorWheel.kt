@@ -63,7 +63,13 @@ private fun LightColor.preview(): Color =
 
 /** Hue/saturation wheel. Changes are sent live while you drag; brightness stays on its own slider. */
 @Composable
-fun ColorWheelDialog(initial: LightColor, onChange: (LightColor) -> Unit, onDismiss: () -> Unit) {
+fun ColorWheelDialog(
+    initial: LightColor,
+    onChange: (LightColor) -> Unit,
+    onDismiss: () -> Unit,
+    confirmLabel: String = "Done",
+    onCancel: (() -> Unit)? = null,
+) {
     val hsv = remember {
         FloatArray(3).also { android.graphics.Color.RGBToHSV(initial.r, initial.g, initial.b, it) }
     }
@@ -75,8 +81,9 @@ fun ColorWheelDialog(initial: LightColor, onChange: (LightColor) -> Unit, onDism
     }
 
     AlertDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
+        onDismissRequest = onCancel ?: onDismiss,
+        confirmButton = { TextButton(onClick = onDismiss) { Text(confirmLabel) } },
+        dismissButton = onCancel?.let { { TextButton(onClick = it) { Text("Cancel") } } },
         title = { Text("Pick a colour") },
         text = {
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
@@ -116,4 +123,40 @@ fun ColorWheelDialog(initial: LightColor, onChange: (LightColor) -> Unit, onDism
             }
         },
     )
+}
+
+/** Edits a list of colours: tap one to remove it, tap a preset or the wheel to add one. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun PaletteEditor(colors: List<LightColor>, onChange: (List<LightColor>) -> Unit) {
+    var showWheel by remember { mutableStateOf(false) }
+    var picked by remember { mutableStateOf<LightColor?>(null) }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (colors.isEmpty()) Text("None: flashes use the steady colour.", style = MaterialTheme.typography.bodySmall)
+        colors.forEachIndexed { i, c ->
+            InputChip(
+                selected = true,
+                onClick = { onChange(colors.filterIndexed { j, _ -> j != i }) },
+                label = { Text(if (c.isCustom) "R${c.r} G${c.g} B${c.b}" else c.label) },
+                leadingIcon = { Swatch(c, 14) },
+                trailingIcon = { Text("✕") },
+            )
+        }
+    }
+    Text("Add a colour:", style = MaterialTheme.typography.bodySmall)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        LightColor.presets.filter { !it.keep && it !in colors }.forEach { c ->
+            AssistChip(onClick = { onChange(colors + c) }, label = { Text(c.label) }, leadingIcon = { Swatch(c, 14) })
+        }
+        AssistChip(onClick = { picked = null; showWheel = true }, label = { Text("Colour wheel…") })
+    }
+    if (showWheel) {
+        ColorWheelDialog(
+            initial = LightColor.custom(255, 0, 0),
+            onChange = { picked = it },
+            confirmLabel = "Add",
+            onDismiss = { picked?.let { onChange(colors + it) }; showWheel = false },
+            onCancel = { showWheel = false },
+        )
+    }
 }

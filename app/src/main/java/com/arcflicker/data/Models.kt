@@ -65,9 +65,10 @@ data class FlickerParams(
     val stepMaxMs: Int = 250,
     /** Brightness during the "dark" half of a flicker; 0 = fully off. */
     val dimLevel: Float = 0f,
-    /** Chance that a bright half of a flicker is an over-bright flash in flashColor. */
+    /** Chance that a bright half of a flicker is a full-brightness flash in one of [flashColors]. */
     val flashChance: Float = 0.35f,
-    val flashColor: LightColor = LightColor.ARC,
+    /** Each flash picks one of these at random. Empty = flashes use the steady colour. */
+    val flashColors: List<LightColor> = listOf(LightColor.ARC),
     /** Chance that an event is a longer blackout instead of a burst. */
     val blackoutChance: Float = 0.1f,
     val blackoutMaxSec: Float = 2.5f,

@@ -2,6 +2,7 @@ package com.arcflicker.flicker
 
 import com.arcflicker.ble.Target
 import com.arcflicker.data.FlickerParams
+import com.arcflicker.data.LightColor
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.advanceTimeBy
@@ -38,5 +39,15 @@ class FlickerEngineTest {
         advanceTimeBy(120_000)
         job.cancel()
         assertTrue(sent.count { it == Target.ALL } > 5)
+    }
+
+    @Test fun flashesUseEveryPaletteColour() = runTest {
+        val palette = listOf(LightColor.custom(255, 0, 0), LightColor.custom(0, 255, 0), LightColor.custom(0, 0, 255))
+        val sent = mutableListOf<IntArray>()
+        val engine = FlickerEngine(MutableStateFlow(FlickerParams(flashChance = 1f, flashColors = palette)), { _, d -> sent += d }, Random(3))
+        val job = engine.start(backgroundScope, listOf(1))
+        advanceTimeBy(60_000)
+        job.cancel()
+        for (c in palette) assertTrue("${c.r},${c.g},${c.b} used", sent.any { it.contentEquals(c.at(1f)) })
     }
 }

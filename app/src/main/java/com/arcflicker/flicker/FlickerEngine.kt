@@ -73,7 +73,7 @@ class FlickerEngine(
             emit(dark(p))
             delay(step(p))
             val flash = rnd.nextFloat() < p.flashChance
-            emit(if (flash) p.flashColor.at(1f) else p.baseColor.at(p.baseBrightness * (0.6f + 0.4f * rnd.nextFloat())))
+            emit(if (flash) (p.flashColors.randomOrNull(rnd) ?: p.baseColor).at(1f) else p.baseColor.at(p.baseBrightness * (0.6f + 0.4f * rnd.nextFloat())))
             delay(step(p))
         }
     }
