@@ -1,0 +1,191 @@
+package com.arcflicker.ble
+
+import android.annotation.SuppressLint
+import android.bluetooth.BluetoothManager
+import android.bluetooth.le.AdvertiseData
+import android.bluetooth.le.AdvertisingSet
+import android.bluetooth.le.AdvertisingSetCallback
+import android.bluetooth.le.AdvertisingSetParameters
+import android.content.Context
+import android.os.SystemClock
+import com.arcflicker.data.Store
+import com.arcflicker.protocol.Fastcon
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.random.Random
+
+/** Who a command is for. */
+sealed interface Target {
+    data class Light(val id: Int) : Target
+    data class Group(val id: Int) : Target
+    companion object { val ALL = Group(0) }
+}
+
+/**
+ * Broadcasts light commands as BLE advertisements.
+ *
+ * Each queued command is broadcast for [com.arcflicker.data.TxSettings.holdMs] on one of several
+ * parallel advertising sets, so several lights can change at the same moment. If a newer command
+ * for the same light arrives before the old one went out, the old one is replaced: the light
+ * always ends up in the most recent state, even if very fast flickers get merged.
+ */
+@SuppressLint("MissingPermission")
+@OptIn(ExperimentalCoroutinesApi::class)
+class Transmitter(context: Context, private val store: Store) {
+    private val btManager = context.getSystemService(BluetoothManager::class.java)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
+    private val wake = Channel<Unit>(Channel.CONFLATED)
+    private val lock = Any()
+    private val pending = LinkedHashMap<Target, IntArray>()
+    private var sequence = Random.nextInt(1, 255)
+    private var slots = emptyList<Slot>()
+
+    private val _error = MutableStateFlow<String?>(null)
+    /** Last problem worth showing to the user, or null. */
+    val error: StateFlow<String?> = _error
+
+    private val _workingAdvertisers = MutableStateFlow(0)
+    val workingAdvertisers: StateFlow<Int> = _workingAdvertisers
+
+    private enum class State { NONE, STARTING, READY, DEAD }
+
+    private inner class Slot {
+        var state = State.NONE
+        var set: AdvertisingSet? = null
+        var enabled = false
+        var busyUntil = 0L
+
+        val callback = object : AdvertisingSetCallback() {
+            override fun onAdvertisingSetStarted(set: AdvertisingSet?, txPower: Int, status: Int) {
+                scope.launch {
+                    if (status == ADVERTISE_SUCCESS && set != null) {
+                        this@Slot.set = set; state = State.READY; enabled = true
+                        _error.value = null
+                    } else {
+                        state = State.DEAD
+                        if (slots.none { it.state == State.READY || it.state == State.STARTING }) {
+                            _error.value = "Could not start Bluetooth advertising (error $status)."
+                        }
+                    }
+                    updateCount(); wake.trySend(Unit)
+                }
+            }
+
+            override fun onAdvertisingSetStopped(set: AdvertisingSet?) {
+                scope.launch {
+                    if (this@Slot.set === set) { state = State.NONE; this@Slot.set = null; enabled = false }
+                    updateCount()
+                }
+            }
+        }
+    }
+
+    init {
+        scope.launch { store.tx.drop(1).collect { resetSlots() } }
+        scope.launch { loop() }
+    }
+
+    /** Queue a light-state command (see [Fastcon.lightOn] / [Fastcon.lightOff]). */
+    fun send(target: Target, lightData: IntArray) {
+        synchronized(lock) { pending[target] = lightData }
+        wake.trySend(Unit)
+    }
+
+    private fun poll(): Pair<Target, IntArray>? = synchronized(lock) {
+        val it = pending.entries.iterator()
+        if (!it.hasNext()) return null
+        val e = it.next(); it.remove()
+        e.key to e.value
+    }
+
+    private suspend fun loop() {
+        while (true) {
+            val hold = store.tx.value.holdMs.toLong()
+            if (slots.isEmpty()) slots = List(store.tx.value.parallel) { Slot() }
+            val now = SystemClock.elapsedRealtime()
+            for (s in slots) {
+                if (s.state == State.DEAD || now < s.busyUntil) continue
+                if (s.state == State.STARTING) continue
+                val cmd = poll()
+                if (cmd != null) {
+                    if (transmit(s, cmd.first, cmd.second)) s.busyUntil = now + hold
+                } else if (s.enabled && now - s.busyUntil > 1000) {
+                    s.set?.enableAdvertising(false, 0, 0); s.enabled = false
+                }
+            }
+            val hasPending = synchronized(lock) { pending.isNotEmpty() }
+            val wait = when {
+                hasPending -> {
+                    val next = slots.filter { it.state != State.DEAD }.minOfOrNull { it.busyUntil } ?: (now + 20)
+                    (next - now).coerceIn(5, hold)
+                }
+                slots.any { it.enabled } -> 250L
+                else -> 60_000L
+            }
+            withTimeoutOrNull(wait) { wake.receive() }
+        }
+    }
+
+    private fun transmit(slot: Slot, target: Target, lightData: IntArray): Boolean {
+        val key = store.key.value ?: run { _error.value = "Set the mesh key first (Setup tab)."; return false }
+        val advertiser = btManager?.adapter?.takeIf { it.isEnabled }?.bluetoothLeAdvertiser
+            ?: run { _error.value = "Bluetooth is off."; return false }
+        val seq = sequence
+        sequence = if (sequence >= 254) 1 else sequence + 1
+        val payload = when (target) {
+            is Target.Light -> Fastcon.singleControl(key, seq, target.id, lightData)
+            is Target.Group -> Fastcon.groupControl(key, seq, target.id, lightData)
+        }
+        val data = AdvertiseData.Builder()
+            .addManufacturerData(Fastcon.MANUFACTURER_ID, payload)
+            .setIncludeDeviceName(false).setIncludeTxPowerLevel(false)
+            .build()
+        return try {
+            when (slot.state) {
+                State.NONE -> {
+                    slot.state = State.STARTING
+                    advertiser.startAdvertisingSet(params(), data, null, null, null, slot.callback)
+                }
+                State.READY -> {
+                    slot.set?.setAdvertisingData(data)
+                    if (!slot.enabled) { slot.set?.enableAdvertising(true, 0, 0); slot.enabled = true }
+                }
+                else -> return false
+            }
+            true
+        } catch (e: SecurityException) {
+            _error.value = "Bluetooth permission not granted."
+            slot.state = State.NONE
+            false
+        }
+    }
+
+    private fun params() = AdvertisingSetParameters.Builder()
+        .setLegacyMode(true)
+        .setConnectable(false)
+        .setScannable(false)
+        .setInterval(AdvertisingSetParameters.INTERVAL_MIN) // ~100 ms, the fastest Android allows
+        .setTxPowerLevel(AdvertisingSetParameters.TX_POWER_HIGH)
+        .build()
+
+    private fun resetSlots() {
+        val advertiser = btManager?.adapter?.bluetoothLeAdvertiser
+        slots.forEach { s -> runCatching { advertiser?.stopAdvertisingSet(s.callback) } }
+        slots = emptyList()
+        updateCount()
+        wake.trySend(Unit)
+    }
+
+    /** Call after Bluetooth was turned back on, or to retry after an error. */
+    fun reset() { _error.value = null; scope.launch { resetSlots() } }
+
+    private fun updateCount() { _workingAdvertisers.value = slots.count { it.state == State.READY } }
+}

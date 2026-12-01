@@ -1,0 +1,82 @@
+package com.arcflicker.data
+
+import android.content.Context
+import com.arcflicker.protocol.Fastcon
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Persists settings in SharedPreferences and exposes them as live StateFlows. */
+class Store(context: Context) {
+    private val prefs = context.getSharedPreferences("arcflicker", Context.MODE_PRIVATE)
+
+    private val _key = MutableStateFlow(prefs.getString("key", null)?.let { Fastcon.parseKey(it) })
+    val key: StateFlow<IntArray?> = _key
+
+    private val _lights = MutableStateFlow(loadLights())
+    val lights: StateFlow<List<Light>> = _lights
+
+    private val _params = MutableStateFlow(loadParams())
+    val params: StateFlow<FlickerParams> = _params
+
+    private val _tx = MutableStateFlow(
+        TxSettings(prefs.getInt("holdMs", TxSettings().holdMs), prefs.getInt("parallel", TxSettings().parallel))
+    )
+    val tx: StateFlow<TxSettings> = _tx
+
+    fun setKey(key: IntArray) {
+        _key.value = key
+        prefs.edit().putString("key", Fastcon.keyToString(key)).apply()
+    }
+
+    fun setLights(list: List<Light>) {
+        val sorted = list.distinctBy { it.id }.sortedBy { it.id }
+        _lights.value = sorted
+        val arr = JSONArray()
+        sorted.forEach { arr.put(JSONObject().put("id", it.id).put("name", it.name).put("flicker", it.inFlicker)) }
+        prefs.edit().putString("lights", arr.toString()).apply()
+    }
+
+    fun setParams(p: FlickerParams) {
+        _params.value = p
+        val o = JSONObject()
+            .put("baseColor", p.baseColor.name).put("baseBrightness", p.baseBrightness.toDouble())
+            .put("calmMinSec", p.calmMinSec.toDouble()).put("calmMaxSec", p.calmMaxSec.toDouble())
+            .put("burstMin", p.burstMin).put("burstMax", p.burstMax)
+            .put("stepMinMs", p.stepMinMs).put("stepMaxMs", p.stepMaxMs)
+            .put("dimLevel", p.dimLevel.toDouble()).put("flashChance", p.flashChance.toDouble())
+            .put("flashColor", p.flashColor.name).put("blackoutChance", p.blackoutChance.toDouble())
+            .put("blackoutMaxSec", p.blackoutMaxSec.toDouble()).put("surgeEverySec", p.surgeEverySec.toDouble())
+        prefs.edit().putString("params", o.toString()).apply()
+    }
+
+    fun setTx(t: TxSettings) {
+        _tx.value = t
+        prefs.edit().putInt("holdMs", t.holdMs).putInt("parallel", t.parallel).apply()
+    }
+
+    private fun loadLights(): List<Light> = runCatching {
+        val arr = JSONArray(prefs.getString("lights", "[]"))
+        (0 until arr.length()).map {
+            val o = arr.getJSONObject(it)
+            Light(o.getInt("id"), o.getString("name"), o.optBoolean("flicker", true))
+        }
+    }.getOrDefault(emptyList())
+
+    private fun loadParams(): FlickerParams = runCatching {
+        val o = JSONObject(prefs.getString("params", null) ?: return FlickerParams())
+        val d = FlickerParams()
+        fun f(k: String, def: Float) = o.optDouble(k, def.toDouble()).toFloat()
+        fun c(k: String, def: LightColor) = runCatching { LightColor.valueOf(o.getString(k)) }.getOrDefault(def)
+        FlickerParams(
+            baseColor = c("baseColor", d.baseColor), baseBrightness = f("baseBrightness", d.baseBrightness),
+            calmMinSec = f("calmMinSec", d.calmMinSec), calmMaxSec = f("calmMaxSec", d.calmMaxSec),
+            burstMin = o.optInt("burstMin", d.burstMin), burstMax = o.optInt("burstMax", d.burstMax),
+            stepMinMs = o.optInt("stepMinMs", d.stepMinMs), stepMaxMs = o.optInt("stepMaxMs", d.stepMaxMs),
+            dimLevel = f("dimLevel", d.dimLevel), flashChance = f("flashChance", d.flashChance),
+            flashColor = c("flashColor", d.flashColor), blackoutChance = f("blackoutChance", d.blackoutChance),
+            blackoutMaxSec = f("blackoutMaxSec", d.blackoutMaxSec), surgeEverySec = f("surgeEverySec", d.surgeEverySec),
+        )
+    }.getOrDefault(FlickerParams())
+}
