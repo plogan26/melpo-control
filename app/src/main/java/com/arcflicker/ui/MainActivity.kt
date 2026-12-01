@@ -149,7 +149,7 @@ private fun LightCard(app: ArcApp, light: Light) {
     val tx = app.transmitter
     val scope = rememberCoroutineScope()
     var brightness by remember { mutableFloatStateOf(1f) }
-    var color by remember { mutableStateOf(LightColor.WARM) }
+    var color by remember { mutableStateOf(LightColor.KEEP) }
     val target = Target.Light(light.id)
     Card {
         Column(Modifier.padding(12.dp)) {

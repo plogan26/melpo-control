@@ -4,6 +4,8 @@ import com.arcflicker.protocol.Fastcon
 
 /** A colour as the lights understand it: RGB channels plus warm/cold white LEDs. */
 enum class LightColor(val label: String, val r: Int, val g: Int, val b: Int, val warm: Int, val cold: Int) {
+    /** Sends brightness only, so the light keeps whatever colour it already has. */
+    KEEP("Keep current colour", -1, -1, -1, -1, -1),
     WARM("Warm white", 0, 0, 0, 255, 0),
     NEUTRAL("Neutral white", 0, 0, 0, 160, 160),
     COOL("Cool white", 0, 0, 0, 0, 255),
@@ -16,13 +18,14 @@ enum class LightColor(val label: String, val r: Int, val g: Int, val b: Int, val
     YELLOW("Yellow", 255, 170, 0, 0, 0),
     GREEN("Green", 0, 255, 0, 0, 0);
 
-    fun at(brightness: Float): IntArray = Fastcon.lightOn(brightness, r, g, b, warm, cold)
+    fun at(brightness: Float): IntArray =
+        if (this == KEEP) Fastcon.lightBrightness(brightness) else Fastcon.lightOn(brightness, r, g, b, warm, cold)
 }
 
 data class Light(val id: Int, val name: String, val inFlicker: Boolean = true)
 
 data class FlickerParams(
-    val baseColor: LightColor = LightColor.WARM,
+    val baseColor: LightColor = LightColor.KEEP,
     val baseBrightness: Float = 0.85f,
     /** Quiet time between flicker events, per light (seconds). */
     val calmMinSec: Float = 1f,
