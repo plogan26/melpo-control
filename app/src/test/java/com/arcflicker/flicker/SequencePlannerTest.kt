@@ -64,9 +64,17 @@ class SequencePlannerTest {
     }
 
     @Test fun trimDropsBlocksPastTheEnd() {
-        val t = seq.copy(lengthSec = 5).trimmed()
-        assertEquals(listOf(SeqBlock(0, 2, red, 1f), SeqBlock(4, 5, LightColor.WHITE, 0.5f)), t.rows[0].blocks)
-        assertEquals(listOf(SeqBlock(0, 2, red, 1f)), seq.copy(lengthSec = 3).trimmed().rows[0].blocks)
+        // lengths are in seconds, blocks in half-second steps
+        val t = seq.copy(lengthSec = 2).trimmed()
+        assertEquals(listOf(SeqBlock(0, 2, red, 1f)), t.rows[0].blocks)
+        val u = seq.copy(lengthSec = 1).trimmed()
+        assertEquals(listOf(SeqBlock(1, 2, red, 1f)), u.rows[1].blocks)
+    }
+
+    @Test fun oldWholeSecondSavesAreConverted() {
+        val old = org.json.JSONObject(seq.toJson().toString()).apply { remove("stepMs") }
+        val back = sequenceFromJson(old)!!
+        assertEquals(listOf(SeqBlock(0, 4, red, 1f), SeqBlock(8, 12, LightColor.WHITE, 0.5f)), back.rows[0].blocks)
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -85,8 +93,9 @@ class SequencePlannerTest {
         val last = sent.takeLast(1)
         assertEquals(Target.ALL, last[0].first)
         assertArrayEquals(Fastcon.lightOff(), last[0].second)
-        // second 0: both lights; second 1: only light 3 changes; each sent twice
-        assertEquals(listOf(Target.Light(1), Target.Light(3), Target.Light(1), Target.Light(3), Target.Light(3), Target.Light(3), Target.ALL, Target.ALL),
-            sent.map { it.first })
+        // Each step sends what changed plus a repeat of the previous step's changes.
+        // step 0: 1 red, 3 off · step 1: both red (one "All") · step 2: 1 off, 3 red · step 3: both off · end: off twice
+        assertEquals(listOf(Target.Light(1), Target.Light(3), Target.ALL, Target.Light(1), Target.Light(3),
+            Target.ALL, Target.ALL, Target.ALL), sent.map { it.first })
     }
 }

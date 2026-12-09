@@ -143,15 +143,15 @@ data class Routine(val id: String, val name: String, val parts: List<RoutinePart
     val isContinuous get() = parts.any { it.action.isContinuous && it.lightIds.isNotEmpty() }
 }
 
-/** One "on" period on a sequence timeline: from second [start] up to (not including) second [end]. */
+/** One "on" period on a sequence timeline, in half-second steps: from step [start] up to (not including) step [end]. */
 data class SeqBlock(val start: Int, val end: Int, val color: LightColor = LightColor.WHITE, val brightness: Float = 1f) {
-    operator fun contains(sec: Int) = sec in start until end
+    operator fun contains(step: Int) = step in start until end
 }
 
 /** One light's row on a sequence timeline. Blocks never overlap; gaps mean off. */
 data class SeqRow(val lightId: Int, val blocks: List<SeqBlock> = emptyList())
 
-/** A timeline of on/off periods per light, in whole seconds. */
+/** A timeline of on/off periods per light, in half-second steps. */
 data class Sequence(
     val id: String,
     val name: String,
@@ -161,11 +161,16 @@ data class Sequence(
     val rows: List<SeqRow> = emptyList(),
 ) {
     val lightIds get() = rows.map { it.lightId }
+    val steps get() = lengthSec * STEPS_PER_SEC
 
     /** Drops blocks past the end and trims ones that run over it. */
     fun trimmed(): Sequence = copy(rows = rows.map { r ->
-        r.copy(blocks = r.blocks.filter { it.start < lengthSec }.map { it.copy(end = minOf(it.end, lengthSec)) }.sortedBy { it.start })
+        r.copy(blocks = r.blocks.filter { it.start < steps }.map { it.copy(end = minOf(it.end, steps)) }.sortedBy { it.start })
     })
 
-    companion object { const val MAX_SEC = 60 }
+    companion object {
+        const val MAX_SEC = 60
+        const val STEPS_PER_SEC = 2
+        const val STEP_MS = 1000L / STEPS_PER_SEC
+    }
 }

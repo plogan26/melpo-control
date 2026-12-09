@@ -88,7 +88,7 @@ fun routineFromJson(o: JSONObject): Routine? = runCatching {
     })
 }.getOrNull()
 
-fun Sequence.toJson(): JSONObject = JSONObject().put("id", id).put("name", name).put("length", lengthSec).put("loop", loop)
+fun Sequence.toJson(): JSONObject = JSONObject().put("stepMs", Sequence.STEP_MS).put("id", id).put("name", name).put("length", lengthSec).put("loop", loop)
     .put("rows", JSONArray().apply {
         rows.forEach { r ->
             put(JSONObject().put("light", r.lightId).put("blocks", JSONArray().apply {
@@ -101,6 +101,8 @@ fun Sequence.toJson(): JSONObject = JSONObject().put("id", id).put("name", name)
 
 fun sequenceFromJson(o: JSONObject): Sequence? = runCatching {
     val rows = o.getJSONArray("rows")
+    // Sequences saved by 2.1 counted whole seconds; convert them to half-second steps.
+    val scale = if (o.has("stepMs")) 1 else Sequence.STEPS_PER_SEC
     Sequence(
         id = o.getString("id"), name = o.getString("name"),
         lengthSec = o.optInt("length", 30).coerceIn(1, Sequence.MAX_SEC), loop = o.optBoolean("loop", true),
@@ -109,7 +111,7 @@ fun sequenceFromJson(o: JSONObject): Sequence? = runCatching {
             val bs = r.getJSONArray("blocks")
             SeqRow(r.getInt("light"), (0 until bs.length()).map { j ->
                 val b = bs.getJSONObject(j)
-                SeqBlock(b.getInt("start"), b.getInt("end"), LightColor.fromJson(b.optJSONObject("color"), LightColor.WHITE), b.f("brightness", 1f))
+                SeqBlock(b.getInt("start") * scale, b.getInt("end") * scale, LightColor.fromJson(b.optJSONObject("color"), LightColor.WHITE), b.f("brightness", 1f))
             })
         },
     )

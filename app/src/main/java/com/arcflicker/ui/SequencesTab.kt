@@ -63,7 +63,7 @@ private fun SequenceList(app: ArcApp, onEdit: (Sequence) -> Unit, onNew: () -> U
     val names = lights.associate { it.id to it.name }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("A sequence is a timeline of when each light is on, one second per square.", style = MaterialTheme.typography.bodySmall)
+        Text("A sequence is a timeline of when each light is on, half a second per square.", style = MaterialTheme.typography.bodySmall)
         if (sequences.isEmpty()) Text("No sequences yet.", style = MaterialTheme.typography.bodyMedium)
         sequences.forEach { s ->
             val running = s.id == runningId
@@ -75,7 +75,7 @@ private fun SequenceList(app: ArcApp, onEdit: (Sequence) -> Unit, onNew: () -> U
                     Column(Modifier.weight(1f)) {
                         Text(s.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(summary(s, names), style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        if (running) Text("▶ Playing · second ${(pos ?: 0) + 1} of ${s.lengthSec}", style = MaterialTheme.typography.labelMedium)
+                        if (running) Text("▶ Playing · ${timeLabel(pos ?: 0)} of ${s.lengthSec} s", style = MaterialTheme.typography.labelMedium)
                     }
                     PlayStopButton(running, enabled = s.rows.isNotEmpty(), onPlay = { EffectService.startSequence(ctx, s) }, onStop = { EffectService.stop(ctx) })
                     Spacer(Modifier.width(4.dp))
@@ -119,7 +119,7 @@ private fun SequenceEditor(app: ArcApp, initial: Sequence, onDone: () -> Unit) {
     var editingBlock by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var confirmRemove by remember { mutableStateOf<Int?>(null) }
 
-    // Edits made while this sequence plays are heard from the next second on.
+    // Edits made while this sequence plays are heard from the next step on.
     LaunchedEffect(s) { EffectService.updateSequence(s) }
 
     fun save() {
@@ -165,12 +165,12 @@ private fun SequenceEditor(app: ArcApp, initial: Sequence, onDone: () -> Unit) {
         if (s.rows.isEmpty()) {
             Text("Pick one or more lights above to add them to the timeline.", style = MaterialTheme.typography.bodySmall)
         } else {
-            Text("Tap an empty square to turn a light on for that second. Drag a block's ends to stretch it, or its middle to move it. Tap a block to change its colour or brightness, or to delete it. Gaps are off.",
+            Text("Each square is half a second. Tap an empty square to turn a light on for it. Drag a block's ends to stretch it, or its middle to move it. Tap a block to change its colour or brightness, or to delete it. Gaps are off.",
                 style = MaterialTheme.typography.bodySmall)
             Timeline(
                 seq = s, names = names, playhead = if (running) pos else null,
                 onChange = { s = it },
-                newBlock = { sec -> SeqBlock(sec, sec + 1, lastColor, lastBrightness) },
+                newBlock = { step -> SeqBlock(step, step + 1, lastColor, lastBrightness) },
                 onTapBlock = { r, b -> editingBlock = r to b },
             )
         }
@@ -191,7 +191,7 @@ private fun SequenceEditor(app: ArcApp, initial: Sequence, onDone: () -> Unit) {
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             PlayStopButton(running, enabled = s.rows.isNotEmpty(), onPlay = { EffectService.startSequence(ctx, s) }, onStop = { EffectService.stop(ctx) })
-            if (running) Text("Second ${(pos ?: 0) + 1} of ${s.lengthSec}. Changes are played as you make them.", style = MaterialTheme.typography.bodySmall)
+            if (running) Text("${timeLabel(pos ?: 0)} of ${s.lengthSec} s. Changes are played as you make them.", style = MaterialTheme.typography.bodySmall)
         }
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -226,7 +226,7 @@ private fun SequenceEditor(app: ArcApp, initial: Sequence, onDone: () -> Unit) {
         }
         AlertDialog(
             onDismissRequest = { editingBlock = null },
-            title = { Text("${names[s.rows[r].lightId] ?: "Light"} · ${secLabel(block.start)} to ${secLabel(block.end)}") },
+            title = { Text("${names[s.rows[r].lightId] ?: "Light"} · ${timeLabel(block.start)} to ${timeLabel(block.end)}") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ColorChips(block.color, includeKeep = false) { c -> update { it.copy(color = c) } }
@@ -244,12 +244,16 @@ private fun SequenceEditor(app: ArcApp, initial: Sequence, onDone: () -> Unit) {
     }
 }
 
-private fun secLabel(sec: Int) = "${sec / 60}:${(sec % 60).toString().padStart(2, '0')}"
+/** A step count as seconds, e.g. 25 → "12.5 s". */
+private fun timeLabel(step: Int): String {
+    val whole = step / Sequence.STEPS_PER_SEC
+    return if (step % Sequence.STEPS_PER_SEC == 0) "$whole s" else "$whole.5 s"
+}
 
 private enum class Grip { LEFT, RIGHT, MOVE }
 
 /**
- * The timeline: one row per light, one column per second. Drags that start on a block edit it;
+ * The timeline: one row per light, one column per half second. Drags that start on a block edit it;
  * anything else scrolls the timeline sideways, and a plain tap on an empty square adds a block.
  */
 @Composable
@@ -262,7 +266,7 @@ private fun Timeline(
     onTapBlock: (row: Int, block: Int) -> Unit,
 ) {
     val density = LocalDensity.current
-    val cellDp = 44.dp; val rowDp = 48.dp; val headerDp = 22.dp; val nameDp = 92.dp
+    val cellDp = 30.dp; val rowDp = 48.dp; val headerDp = 22.dp; val nameDp = 92.dp
     val cell = with(density) { cellDp.toPx() }
     val rowH = with(density) { rowDp.toPx() }
     val header = with(density) { headerDp.toPx() }
@@ -293,14 +297,14 @@ private fun Timeline(
         Box(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
             Canvas(
                 Modifier
-                    .size(cellDp * seq.lengthSec, headerDp + rowDp * seq.rows.size)
+                    .size(cellDp * seq.steps, headerDp + rowDp * seq.rows.size)
                     .pointerInput(Unit) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)
                             val q = current
                             val row = ((down.position.y - header) / rowH).toInt()
                             if (down.position.y < header || row !in q.rows.indices) return@awaitEachGesture
-                            val sec = (down.position.x / cell).toInt().coerceIn(0, q.lengthSec - 1)
+                            val sec = (down.position.x / cell).toInt().coerceIn(0, q.steps - 1)
                             val blocks = q.rows[row].blocks
                             val bi = blocks.indexOfFirst { down.position.x >= it.start * cell && down.position.x <= it.end * cell }
                             if (bi < 0) {
@@ -325,7 +329,7 @@ private fun Timeline(
                             }
                             val others = blocks.filterIndexed { j, _ -> j != bi }
                             val lo = others.filter { it.end <= b0.start }.maxOfOrNull { it.end } ?: 0
-                            val hi = maxOf(others.filter { it.start >= b0.end }.minOfOrNull { it.start } ?: q.lengthSec, b0.end)
+                            val hi = maxOf(others.filter { it.start >= b0.end }.minOfOrNull { it.start } ?: q.steps, b0.end)
                             var moved = false
                             while (true) {
                                 val c = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
@@ -358,12 +362,15 @@ private fun Timeline(
                     if (i % 2 == 0) drawRect(stripe, Offset(0f, header + i * rowH), Size(size.width, rowH))
                 }
                 playhead?.let { p -> drawRect(playColor.copy(alpha = 0.25f), Offset(p * cell, 0f), Size(cell, h)) }
-                // second lines and labels
-                for (sec in 0..seq.lengthSec) {
-                    val x = sec * cell
-                    val major = sec % 5 == 0
-                    drawLine(if (major) strongLine else lineColor, Offset(x, if (major) 0f else header * 0.6f), Offset(x, h), if (major) 1.5f * density.density else 1f)
-                    if (major && sec < seq.lengthSec) {
+                // step lines, second lines and labels every 5 s
+                for (step in 0..seq.steps) {
+                    val x = step * cell
+                    val sec = step / Sequence.STEPS_PER_SEC
+                    val whole = step % Sequence.STEPS_PER_SEC == 0
+                    val major = whole && sec % 5 == 0
+                    val color = when { major -> strongLine; whole -> lineColor; else -> lineColor.copy(alpha = 0.4f) }
+                    drawLine(color, Offset(x, if (major) 0f else header * 0.6f), Offset(x, h), if (major) 1.5f * density.density else 1f)
+                    if (major && step < seq.steps) {
                         drawText(measurer, "${sec}s", Offset(x + 3 * density.density, 0f), TextStyle(color = labelColor, fontSize = 11.sp))
                     }
                 }
@@ -371,9 +378,9 @@ private fun Timeline(
                 val inset = 5 * density.density
                 seq.rows.forEachIndexed { i, r ->
                     val top = header + i * rowH + inset
-                    r.blocks.filter { it.start < seq.lengthSec }.forEach { b ->
+                    r.blocks.filter { it.start < seq.steps }.forEach { b ->
                         val x0 = b.start * cell + 1.5f * density.density
-                        val x1 = min(b.end, seq.lengthSec) * cell - 1.5f * density.density
+                        val x1 = min(b.end, seq.steps) * cell - 1.5f * density.density
                         val base = b.color.preview()
                         val fill = base.copy(alpha = 0.35f + 0.65f * b.brightness)
                         val radius = CornerRadius(6 * density.density)

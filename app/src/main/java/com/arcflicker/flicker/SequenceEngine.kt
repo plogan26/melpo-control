@@ -14,10 +14,10 @@ import kotlin.coroutines.coroutineContext
 
 /** Pure timeline logic, kept apart from timing so it can be tested. */
 object SequencePlanner {
-    /** What every light in [seq] should be showing during second [sec] (off when no block covers it). */
-    fun stateAt(seq: Sequence, sec: Int, known: Collection<Int>): Map<Int, IntArray> =
+    /** What every light in [seq] should be showing during step [step] (off when no block covers it). */
+    fun stateAt(seq: Sequence, step: Int, known: Collection<Int>): Map<Int, IntArray> =
         seq.rows.filter { it.lightId in known }.associate { row ->
-            row.lightId to (row.blocks.firstOrNull { sec in it }?.let { it.color.at(it.brightness) } ?: Fastcon.lightOff())
+            row.lightId to (row.blocks.firstOrNull { step in it }?.let { it.color.at(it.brightness) } ?: Fastcon.lightOff())
         }
 
     /** Lights whose state differs from [prev] (all of them when [prev] is null). Lights that left the sequence go off. */
@@ -36,9 +36,9 @@ object SequencePlanner {
 }
 
 /**
- * Plays a sequence second by second. Only lights that change are sent each second, and each change
- * is sent again half a second later, because a single broadcast can be missed. The sequence is read
- * from [seq] every second, so edits made while it plays take effect straight away.
+ * Plays a sequence in half-second steps. Only lights that change are sent each step, and each change
+ * is sent again on the next step, because a single broadcast can be missed. The sequence is read
+ * from [seq] every step, so edits made while it plays take effect straight away.
  */
 class SequenceEngine(
     private val known: () -> Collection<Int>,
@@ -50,32 +50,34 @@ class SequenceEngine(
 
     fun start(scope: CoroutineScope, seq: StateFlow<Sequence?>, position: MutableStateFlow<Int?>, onFinished: () -> Unit): Job = scope.launch {
         var prev: Map<Int, IntArray>? = null
-        var sec = 0
+        var lastChanged = emptySet<Int>()
+        var step = 0
         var tick = 0L
         val t0 = clockMs()
         suspend fun waitUntil(ms: Long) { delay((t0 + ms - clockMs()).coerceAtLeast(0)) }
         try {
             while (coroutineContext.isActive) {
                 val q = seq.value ?: break
-                if (sec >= q.lengthSec) {
-                    if (q.loop) sec = 0
+                if (step >= q.steps) {
+                    if (q.loop) step = 0
                     else {
                         val off = q.lightIds.filter { it in known() }.associateWith { Fastcon.lightOff() }
-                        emit(off); waitUntil(tick * 1000 + 500); emit(off)
+                        emit(off); waitUntil((tick + 1) * Sequence.STEP_MS); emit(off)
                         onFinished()
                         break
                     }
                 }
-                position.value = sec
+                position.value = step
                 playedIds = playedIds + q.lightIds
-                val now = SequencePlanner.stateAt(q, sec, known())
+                val now = SequencePlanner.stateAt(q, step, known())
                 val changed = SequencePlanner.changes(prev, now)
-                emit(changed)
+                // Repeat the previous step's changes once, in case a broadcast was missed.
+                val repeat = lastChanged.filter { it !in changed && it in now }.associateWith { now.getValue(it) }
+                emit(changed + repeat)
                 prev = now
-                waitUntil(tick * 1000 + 500)
-                emit(changed)
-                tick++; sec++
-                waitUntil(tick * 1000)
+                lastChanged = changed.keys
+                tick++; step++
+                waitUntil(tick * Sequence.STEP_MS)
             }
         } finally {
             position.value = null
