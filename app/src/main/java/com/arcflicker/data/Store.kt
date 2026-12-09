@@ -135,6 +135,19 @@ class Store(context: Context) {
         (0 until a.length()).mapNotNull { routineFromJson(a.getJSONObject(it)) }
     }.getOrDefault(emptyList())
 
+    private val _sequences = MutableStateFlow(loadSequences())
+    val sequences: StateFlow<List<Sequence>> = _sequences
+
+    fun setSequences(list: List<Sequence>) {
+        _sequences.value = list
+        prefs.edit().putString("sequences", JSONArray().apply { list.forEach { put(it.toJson()) } }.toString()).apply()
+    }
+
+    private fun loadSequences(): List<Sequence> = runCatching {
+        val a = JSONArray(prefs.getString("sequences", "[]"))
+        (0 until a.length()).mapNotNull { sequenceFromJson(a.getJSONObject(it)) }
+    }.getOrDefault(emptyList())
+
     fun setTx(t: TxSettings) {
         _tx.value = t
         prefs.edit().putInt("holdMs", t.holdMs).putInt("parallel", t.parallel).apply()

@@ -142,3 +142,30 @@ data class RoutinePart(val lightIds: Set<Int> = emptySet(), val action: RoutineA
 data class Routine(val id: String, val name: String, val parts: List<RoutinePart>) {
     val isContinuous get() = parts.any { it.action.isContinuous && it.lightIds.isNotEmpty() }
 }
+
+/** One "on" period on a sequence timeline: from second [start] up to (not including) second [end]. */
+data class SeqBlock(val start: Int, val end: Int, val color: LightColor = LightColor.WHITE, val brightness: Float = 1f) {
+    operator fun contains(sec: Int) = sec in start until end
+}
+
+/** One light's row on a sequence timeline. Blocks never overlap; gaps mean off. */
+data class SeqRow(val lightId: Int, val blocks: List<SeqBlock> = emptyList())
+
+/** A timeline of on/off periods per light, in whole seconds. */
+data class Sequence(
+    val id: String,
+    val name: String,
+    val lengthSec: Int = 30,
+    /** true = start again at the end; false = turn the sequence's lights off at the end. */
+    val loop: Boolean = true,
+    val rows: List<SeqRow> = emptyList(),
+) {
+    val lightIds get() = rows.map { it.lightId }
+
+    /** Drops blocks past the end and trims ones that run over it. */
+    fun trimmed(): Sequence = copy(rows = rows.map { r ->
+        r.copy(blocks = r.blocks.filter { it.start < lengthSec }.map { it.copy(end = minOf(it.end, lengthSec)) }.sortedBy { it.start })
+    })
+
+    companion object { const val MAX_SEC = 60 }
+}

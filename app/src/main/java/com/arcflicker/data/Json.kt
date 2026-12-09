@@ -87,3 +87,30 @@ fun routineFromJson(o: JSONObject): Routine? = runCatching {
         )
     })
 }.getOrNull()
+
+fun Sequence.toJson(): JSONObject = JSONObject().put("id", id).put("name", name).put("length", lengthSec).put("loop", loop)
+    .put("rows", JSONArray().apply {
+        rows.forEach { r ->
+            put(JSONObject().put("light", r.lightId).put("blocks", JSONArray().apply {
+                r.blocks.forEach { b ->
+                    put(JSONObject().put("start", b.start).put("end", b.end).put("color", b.color.toJson()).put("brightness", b.brightness.toDouble()))
+                }
+            }))
+        }
+    })
+
+fun sequenceFromJson(o: JSONObject): Sequence? = runCatching {
+    val rows = o.getJSONArray("rows")
+    Sequence(
+        id = o.getString("id"), name = o.getString("name"),
+        lengthSec = o.optInt("length", 30).coerceIn(1, Sequence.MAX_SEC), loop = o.optBoolean("loop", true),
+        rows = (0 until rows.length()).map { i ->
+            val r = rows.getJSONObject(i)
+            val bs = r.getJSONArray("blocks")
+            SeqRow(r.getInt("light"), (0 until bs.length()).map { j ->
+                val b = bs.getJSONObject(j)
+                SeqBlock(b.getInt("start"), b.getInt("end"), LightColor.fromJson(b.optJSONObject("color"), LightColor.WHITE), b.f("brightness", 1f))
+            })
+        },
+    )
+}.getOrNull()

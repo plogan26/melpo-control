@@ -33,10 +33,10 @@ import kotlin.math.sin
 /** Preset colour chips plus a "Colour wheel…" chip that opens [ColorWheelDialog]. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ColorChips(selected: LightColor, onPick: (LightColor) -> Unit) {
+fun ColorChips(selected: LightColor, includeKeep: Boolean = true, onPick: (LightColor) -> Unit) {
     var showWheel by remember { mutableStateOf(false) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        LightColor.presets.forEach { c ->
+        LightColor.presets.filter { includeKeep || !it.keep }.forEach { c ->
             FilterChip(selected = c == selected, onClick = { onPick(c) }, label = { Text(c.label) },
                 leadingIcon = if (c.keep) null else ({ Swatch(c, 14) }))
         }
@@ -56,12 +56,12 @@ fun ColorChips(selected: LightColor, onPick: (LightColor) -> Unit) {
 }
 
 @Composable
-private fun Swatch(c: LightColor, sizeDp: Int) {
+internal fun Swatch(c: LightColor, sizeDp: Int) {
     Box(Modifier.size(sizeDp.dp).clip(CircleShape).background(c.preview()).border(1.dp, Color.Gray, CircleShape))
 }
 
 
-private fun LightColor.preview(): Color =
+internal fun LightColor.preview(): Color =
     if (r == 0 && g == 0 && b == 0 && (warm > 0 || cold > 0)) Color(0xFFFFF4E0) else Color(r, g, b)
 
 /** Hue/saturation wheel. Changes are sent live while you drag; brightness stays on its own slider. */

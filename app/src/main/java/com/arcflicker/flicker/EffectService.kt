@@ -28,7 +28,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-enum class Effect(val label: String) { FLICKER("Flicker"), FADE("Fade"), ROUTINE("Routine") }
+enum class Effect(val label: String) { FLICKER("Flicker"), FADE("Fade"), ROUTINE("Routine"), SEQUENCE("Sequence") }
 
 /** Runs one light effect (flicker or fade) in the foreground so it keeps going with the screen off. */
 class EffectService : Service() {
@@ -55,6 +55,7 @@ class EffectService : Service() {
         // Put the previous effect's lights back to steady before starting the new one.
         restore?.invoke(); restore = null
         _runningRoutine.value = null
+        _runningSequence.value = null
         when (effect) {
             Effect.FLICKER -> {
                 val known = app.store.lights.value.map { it.id }
@@ -73,6 +74,15 @@ class EffectService : Service() {
                     return START_NOT_STICKY
                 }
                 _runningRoutine.value = routine.id
+            }
+            Effect.SEQUENCE -> {
+                val seq = _sequence.value
+                if (seq == null) { stopSelf(); return START_NOT_STICKY }
+                val engine = SequenceEngine({ app.store.lights.value.map { it.id } }, app.transmitter::send)
+                val main = android.os.Handler(mainLooper)
+                job = engine.start(scope, _sequence, _position) { main.post { restore = null; stopSelf() } }
+                restore = { engine.allOff() }
+                _runningSequence.value = seq.id
             }
             Effect.FADE -> {
                 val targets = fadeTargets(app)
@@ -120,6 +130,7 @@ class EffectService : Service() {
         wakeLock?.let { if (it.isHeld) it.release() }
         _running.value = null
         _runningRoutine.value = null
+        _runningSequence.value = null
         super.onDestroy()
     }
 
@@ -132,7 +143,7 @@ class EffectService : Service() {
         val stop = PendingIntent.getService(this, 1, Intent(this, EffectService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE)
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_menu_view)
-            .setContentTitle(if (effect == Effect.ROUTINE) "Routine running" else "${effect.label} effect running")
+            .setContentTitle(if (effect == Effect.ROUTINE || effect == Effect.SEQUENCE) "${effect.label} running" else "${effect.label} effect running")
             .setContentIntent(open)
             .addAction(0, "Stop", stop)
             .setOngoing(true)
@@ -150,6 +161,26 @@ class EffectService : Service() {
         private val _runningRoutine = MutableStateFlow<String?>(null)
         /** Id of the routine currently running, or null. */
         val runningRoutine: StateFlow<String?> = _runningRoutine
+
+        private val _runningSequence = MutableStateFlow<String?>(null)
+        /** Id of the sequence currently playing, or null. */
+        val runningSequence: StateFlow<String?> = _runningSequence
+        private val _sequence = MutableStateFlow<com.arcflicker.data.Sequence?>(null)
+        private val _position = MutableStateFlow<Int?>(null)
+        /** The second the playing sequence is on, or null. */
+        val position: StateFlow<Int?> = _position
+
+        /** Plays [seq] (which may be an unsaved draft), replacing any effect already running. */
+        fun startSequence(ctx: Context, seq: com.arcflicker.data.Sequence) {
+            _sequence.value = seq.trimmed()
+            val i = Intent(ctx, EffectService::class.java).putExtra(EXTRA_EFFECT, Effect.SEQUENCE.name)
+            if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
+        }
+
+        /** If [seq] is the one playing, play its new version from the next second on. */
+        fun updateSequence(seq: com.arcflicker.data.Sequence) {
+            if (_runningSequence.value == seq.id) _sequence.value = seq.trimmed()
+        }
 
         /** Every known light → one broadcast to the "All" group (perfect sync); otherwise each light. */
         fun targetsFor(ids: Set<Int>, known: List<Int>): List<Target> =

@@ -45,6 +45,17 @@ on Mooody's reverse engineering of the protocol. Unit tests check it byte-for-by
 The effect runs in a foreground service, so it keeps going with the screen off. Use the
 notification to stop it.
 
+## Sequences
+
+A sequence is a timeline, up to a minute long, with one row per light and one column per second.
+
+- Pick lights at the top to add their rows.
+- Tap an empty square to turn that light on for that second. Drag a block's ends to stretch it,
+  or its middle to move it. Tap a block to set its colour and brightness, or to delete it.
+- Gaps are off. At the end the sequence either loops or turns its lights off.
+- Each second only the lights that change are sent, and each change is sent twice (half a
+  second apart) in case a broadcast is missed. Changes land within about a quarter of a second.
+
 ## Limits
 
 - Android can't broadcast faster than about every 100 ms, so each command goes out for a set

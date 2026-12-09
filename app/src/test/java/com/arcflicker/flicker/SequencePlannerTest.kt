@@ -1,0 +1,92 @@
+package com.arcflicker.flicker
+
+import com.arcflicker.ble.Target
+import com.arcflicker.data.LightColor
+import com.arcflicker.data.SeqBlock
+import com.arcflicker.data.SeqRow
+import com.arcflicker.data.Sequence
+import com.arcflicker.data.sequenceFromJson
+import com.arcflicker.data.toJson
+import com.arcflicker.protocol.Fastcon
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class SequencePlannerTest {
+    private val red = LightColor.presets.first { it.label == "Red" }
+    private val seq = Sequence("s", "Test", lengthSec = 6, rows = listOf(
+        SeqRow(1, listOf(SeqBlock(0, 2, red, 1f), SeqBlock(4, 6, LightColor.WHITE, 0.5f))),
+        SeqRow(3, listOf(SeqBlock(1, 3, red, 1f))),
+    ))
+
+    @Test fun stateFollowsBlocks() {
+        val off = Fastcon.lightOff()
+        val s0 = SequencePlanner.stateAt(seq, 0, listOf(1, 3))
+        assertArrayEquals(red.at(1f), s0[1])
+        assertArrayEquals(off, s0[3])
+        val s2 = SequencePlanner.stateAt(seq, 2, listOf(1, 3))
+        assertArrayEquals(off, s2[1]) // block end is exclusive
+        assertArrayEquals(red.at(1f), s2[3])
+        val s4 = SequencePlanner.stateAt(seq, 4, listOf(1, 3))
+        assertArrayEquals(LightColor.WHITE.at(0.5f), s4[1])
+    }
+
+    @Test fun unknownLightsAreSkipped() {
+        assertEquals(setOf(1), SequencePlanner.stateAt(seq, 0, listOf(1)).keys)
+    }
+
+    @Test fun onlyChangesAreSent() {
+        val k = listOf(1, 3)
+        val s0 = SequencePlanner.stateAt(seq, 0, k)
+        val s1 = SequencePlanner.stateAt(seq, 1, k)
+        assertEquals(setOf(1, 3), SequencePlanner.changes(null, s0).keys)
+        assertEquals(setOf(3), SequencePlanner.changes(s0, s1).keys)
+        // a light removed from the sequence is switched off
+        val gone = SequencePlanner.changes(s0, mapOf(3 to Fastcon.lightOff()))
+        assertArrayEquals(Fastcon.lightOff(), gone[1])
+    }
+
+    @Test fun allLightsSameChangeUsesAllGroup() {
+        val c = mapOf(1 to Fastcon.lightOff(), 3 to Fastcon.lightOff())
+        assertEquals(listOf(Target.ALL), SequencePlanner.targets(c, listOf(1, 3)).map { it.first })
+        assertEquals(listOf(Target.Light(1), Target.Light(3)), SequencePlanner.targets(c, listOf(1, 3, 5)).map { it.first })
+    }
+
+    @Test fun jsonRoundTrip() {
+        val back = sequenceFromJson(seq.copy(loop = false).toJson())
+        assertEquals(seq.copy(loop = false), back)
+    }
+
+    @Test fun trimDropsBlocksPastTheEnd() {
+        val t = seq.copy(lengthSec = 5).trimmed()
+        assertEquals(listOf(SeqBlock(0, 2, red, 1f), SeqBlock(4, 5, LightColor.WHITE, 0.5f)), t.rows[0].blocks)
+        assertEquals(listOf(SeqBlock(0, 2, red, 1f)), seq.copy(lengthSec = 3).trimmed().rows[0].blocks)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun playOnceThenOff() = runTest {
+        val sent = mutableListOf<Pair<Target, IntArray>>()
+        val engine = SequenceEngine({ listOf(1, 3) }, { t, d -> sent += t to d }, { testScheduler.currentTime })
+        var finished = false
+        val flow = MutableStateFlow<Sequence?>(seq.copy(loop = false, lengthSec = 2))
+        val pos = MutableStateFlow<Int?>(null)
+        val job = engine.start(this, flow, pos) { finished = true }
+        advanceTimeBy(10_000)
+        job.join()
+        assertTrue(finished)
+        assertNull(pos.value)
+        // last commands turn both lights off
+        val last = sent.takeLast(1)
+        assertEquals(Target.ALL, last[0].first)
+        assertArrayEquals(Fastcon.lightOff(), last[0].second)
+        // second 0: both lights; second 1: only light 3 changes; each sent twice
+        assertEquals(listOf(Target.Light(1), Target.Light(3), Target.Light(1), Target.Light(3), Target.Light(3), Target.Light(3), Target.ALL, Target.ALL),
+            sent.map { it.first })
+    }
+}

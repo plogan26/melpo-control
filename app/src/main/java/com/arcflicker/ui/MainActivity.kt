@@ -69,10 +69,10 @@ private val neededPermissions: Array<String> = buildList {
 private fun Root(app: ArcApp) {
     val permLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {}
     LaunchedEffect(Unit) { permLauncher.launch(neededPermissions) }
-    var tab by rememberSaveable { mutableIntStateOf(if (app.store.key.value == null) 4 else 0) }
+    var tab by rememberSaveable { mutableIntStateOf(if (app.store.key.value == null) 5 else 0) }
     Column(Modifier.fillMaxSize().systemBarsPadding()) {
         ScrollableTabRow(selectedTabIndex = tab, edgePadding = 0.dp) {
-            listOf("Lights", "Flicker", "Fade", "Routines", "Setup").forEachIndexed { i, t ->
+            listOf("Lights", "Flicker", "Fade", "Routines", "Sequences", "Setup").forEachIndexed { i, t ->
                 Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) })
             }
         }
@@ -83,6 +83,7 @@ private fun Root(app: ArcApp) {
                 1 -> FlickerTab(app)
                 2 -> FadeTab(app)
                 3 -> RoutinesTab(app)
+                4 -> SequencesTab(app)
                 else -> SetupTab(app)
             }
         }

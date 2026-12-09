@@ -14,6 +14,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.arcflicker.ArcApp
@@ -44,6 +45,16 @@ class ScreenshotTest {
             )),
             Routine("b", "All off", listOf(RoutinePart((1..5).toSet(), RoutineAction(ActionType.OFF)))),
         ))
+        val red = LightColor.presets.first { it.label == "Red" }
+        app.store.setSequences(listOf(
+            Sequence("q", "Spooky hallway", 20, true, listOf(
+                SeqRow(1, listOf(SeqBlock(0, 3, red), SeqBlock(4, 7, LightColor.WHITE, 0.6f))),
+                SeqRow(3, listOf(SeqBlock(2, 5, LightColor.ARC))),
+                SeqRow(2, listOf(SeqBlock(1, 2, LightColor.presets.first { it.label == "Purple" }), SeqBlock(6, 9, LightColor.presets.first { it.label == "Green" }))),
+                SeqRow(5, listOf(SeqBlock(5, 8, LightColor.presets.first { it.label == "Orange" }, 0.3f))),
+            )),
+            Sequence("r", "Fence chase", 8, false, listOf(SeqRow(4))),
+        ))
     }
 
     private fun shot(name: String, content: @Composable () -> Unit, before: () -> Unit = {}) {
@@ -65,4 +76,20 @@ class ScreenshotTest {
     }
 
     @Test fun fadeTab() { seed(); shot("fade", { androidx.compose.foundation.layout.Column(Modifier.padding(12.dp), verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) { FadeControls(FadeParams(colors = listOf(LightColor.presets[6], LightColor.presets[3])), 150) {} } }) }
+
+    @Test fun sequenceList() { seed(); shot("sequences_list", { SequencesTab(app) }) }
+
+    @Test fun sequenceEditor() {
+        seed()
+        shot("sequences_editor", { SequencesTab(app) }) { rule.onAllNodesWithText("Edit")[0].performClick() }
+    }
+
+    @Test fun sequenceAddBlock() {
+        seed()
+        shot("sequences_new", { SequencesTab(app) }) {
+            rule.onNodeWithText("+ New sequence").performClick()
+            rule.onNodeWithText("Porch").performClick()
+            rule.onNodeWithText("Shed").performClick()
+        }
+    }
 }
