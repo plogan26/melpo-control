@@ -58,6 +58,19 @@ class SequencePlannerTest {
         assertEquals(listOf(Target.Light(1), Target.Light(3)), SequencePlanner.targets(c, listOf(1, 3, 5)).map { it.first })
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun halfSecondBlockIsSentTwice() = runTest {
+        // A chase: each light on for one half-second step, one after another.
+        val chase = Sequence("c", "Chase", lengthSec = 2, loop = false, rows = (0 until 4).map { SeqRow(it + 1, listOf(SeqBlock(it, it + 1, red))) })
+        val sent = mutableListOf<Pair<Target, IntArray>>()
+        val engine = SequenceEngine({ listOf(1, 2, 3, 4, 5) }, { t, d -> sent += t to d }, { testScheduler.currentTime })
+        engine.start(this, MutableStateFlow(chase), MutableStateFlow(null)) {}.join()
+        (1..4).forEach { id ->
+            val ons = sent.count { it.first == Target.Light(id) && it.second.contentEquals(red.at(1f)) }
+            assertTrue("light $id was sent 'on' $ons times", ons >= 2)
+        }
+    }
+
     @Test fun jsonRoundTrip() {
         val back = sequenceFromJson(seq.copy(loop = false).toJson())
         assertEquals(seq.copy(loop = false), back)
@@ -94,8 +107,10 @@ class SequencePlannerTest {
         assertEquals(Target.ALL, last[0].first)
         assertArrayEquals(Fastcon.lightOff(), last[0].second)
         // Each step sends what changed plus a repeat of the previous step's changes.
-        // step 0: 1 red, 3 off · step 1: both red (one "All") · step 2: 1 off, 3 red · step 3: both off · end: off twice
-        assertEquals(listOf(Target.Light(1), Target.Light(3), Target.ALL, Target.Light(1), Target.Light(3),
-            Target.ALL, Target.ALL, Target.ALL), sent.map { it.first })
+        // step 0: 1 red, 3 off · step 1: both red (one "All") · step 2: 1 off, 3 red · step 3: both off · end: off twice.
+        // Each step's changes go out at its start and again halfway through.
+        val L1 = Target.Light(1); val L3 = Target.Light(3); val A = Target.ALL
+        // (start of step 1 = light 3's change plus a repeat of light 1, both red, so one "All"; halfway = light 3 only)
+        assertEquals(listOf(L1, L3, L1, L3, A, L3, L1, L3, L1, A, L3, A, A), sent.map { it.first })
     }
 }

@@ -78,7 +78,7 @@ class EffectService : Service() {
             Effect.SEQUENCE -> {
                 val seq = _sequence.value
                 if (seq == null) { stopSelf(); return START_NOT_STICKY }
-                val engine = SequenceEngine({ app.store.lights.value.map { it.id } }, app.transmitter::send)
+                val engine = SequenceEngine({ app.store.lights.value.map { it.id } }, { t, d -> app.transmitter.send(t, d, SequenceEngine.HOLD_MS) })
                 val main = android.os.Handler(mainLooper)
                 job = engine.start(scope, _sequence, _position) { main.post { restore = null; stopSelf() } }
                 restore = { engine.allOff() }
@@ -97,7 +97,7 @@ class EffectService : Service() {
     private fun runRoutine(app: ArcApp, routine: Routine) {
         val known = app.store.lights.value.map { it.id }
         val restores = mutableListOf<() -> Unit>()
-        val send = app.transmitter::send
+        val send: (com.arcflicker.ble.Target, IntArray) -> Unit = { t, d -> app.transmitter.send(t, d) }
         job = scope.launch {
             routine.parts.forEach { part ->
                 val ids = part.lightIds.filter { it in known }

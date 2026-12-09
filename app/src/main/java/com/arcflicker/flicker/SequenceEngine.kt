@@ -36,8 +36,9 @@ object SequencePlanner {
 }
 
 /**
- * Plays a sequence in half-second steps. Only lights that change are sent each step, and each change
- * is sent again on the next step, because a single broadcast can be missed. The sequence is read
+ * Plays a sequence in half-second steps. Only lights that change are sent each step. A single
+ * broadcast can be missed, so each change is sent again halfway through its step, and once more
+ * at the start of the next step if the light stays the same. The sequence is read
  * from [seq] every step, so edits made while it plays take effect straight away.
  */
 class SequenceEngine(
@@ -76,12 +77,21 @@ class SequenceEngine(
                 emit(changed + repeat)
                 prev = now
                 lastChanged = changed.keys
+                // Send this step's changes a second time halfway through the step, so even a
+                // half-second block gets two chances to reach its light.
+                waitUntil(tick * Sequence.STEP_MS + Sequence.STEP_MS / 2)
+                emit(changed)
                 tick++; step++
                 waitUntil(tick * Sequence.STEP_MS)
             }
         } finally {
             position.value = null
         }
+    }
+
+    companion object {
+        /** Each sequence command is broadcast at least this long (a 150 ms broadcast is often missed). */
+        const val HOLD_MS = 250L
     }
 
     /** Turns off every light this engine has played. */

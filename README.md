@@ -53,8 +53,9 @@ A sequence is a timeline, up to a minute long, with one row per light and one co
 - Tap an empty square to turn that light on for that half second. Drag a block's ends to stretch it,
   or its middle to move it. Tap a block to set its colour and brightness, or to delete it.
 - Gaps are off. At the end the sequence either loops or turns its lights off.
-- Each half second only the lights that change are sent, and each change is repeated on the
-  next step in case a broadcast is missed. Changes land within about a quarter of a second.
+- Each half second only the lights that change are sent. A single broadcast can be missed, so
+  each change is broadcast for at least 250 ms, sent again halfway through its step, and once
+  more at the start of the next step if the light stays the same.
 
 ## Limits
 
