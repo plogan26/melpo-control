@@ -5,7 +5,7 @@ Each version below is the APK that was installed, and the commit it was built fr
 
 | Version | Commit | Changes |
 |---|---|---|
-| 2.1 | (next commit) | New **Sequences** tab: a per-second timeline of when each light is on, with colour and brightness per block, loop or lights-off at the end. |
+| 2.1 | 53b930f | New **Sequences** tab: a per-second timeline of when each light is on, with colour and brightness per block, loop or lights-off at the end. |
 | 2.0 | cbc7cfe | Renamed to **Melpo Control**. Fixed choppy fades (old broadcasts kept repeating). Smoother fade-on/off curve. New **Routines** tab. |
 | 1.9 | 042d635 | Named light **collections** (e.g. Basement), usable on every tab. |
 | 1.8 | 4625841 | **Fade** tab (on/off and colour-to-colour). Saved custom colours. Remove-all buttons. |
