@@ -72,6 +72,6 @@ fun FadeControls(p: FadeParams, holdMs: Int, set: ((FadeParams) -> FadeParams) -
             LabeledSlider("Fade to next colour takes", p.fadeSec, 0f..30f, sec) { v -> set { it.copy(fadeSec = v) } }
             if (p.colors.size < 2) Text("Add at least two colours for colour fading.", color = MaterialTheme.colorScheme.error)
         }
-        Text("Fades move in steps of about ${holdMs} ms (the send time on the Setup tab). Lower it for smoother fades if your lights keep up.",
+        Text("Fades update about 10 times a second, whatever the send time on the Setup tab. Fading lights one by one (not all of them) updates a little less often when more lights are picked than the number of parallel broadcasts.",
             style = MaterialTheme.typography.bodySmall)
 }

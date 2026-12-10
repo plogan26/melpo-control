@@ -108,7 +108,7 @@ class EffectService : Service() {
                     ActionType.SOLID -> targets.forEach { send(it, a.color.at(a.brightness)) }
                     ActionType.OFF -> targets.forEach { send(it, Fastcon.lightOff()) }
                     ActionType.FADE -> {
-                        val engine = FadeEngine(MutableStateFlow(a.fade), { app.store.tx.value.holdMs.toLong() }, send)
+                        val engine = FadeEngine(MutableStateFlow(a.fade), { app.store.tx.value.parallel }) { t, d, h -> app.transmitter.send(t, d, holdMs = h) }
                         engine.start(this, targets)
                         restores += { engine.restore(targets) }
                     }

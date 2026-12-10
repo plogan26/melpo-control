@@ -114,9 +114,11 @@ class Transmitter(context: Context, private val store: Store) {
     /**
      * Queue a light-state command (see [Fastcon.lightOn] / [Fastcon.lightOff]).
      * @param minHoldMs broadcast it for at least this long, even if the send-time setting is shorter.
+     * @param holdMs broadcast it for exactly this long, ignoring the send-time setting (fade steps,
+     *   which are replaced by the next step almost at once).
      */
-    fun send(target: Target, lightData: IntArray, minHoldMs: Long? = null) {
-        synchronized(lock) { pending[target] = lightData to minHoldMs }
+    fun send(target: Target, lightData: IntArray, minHoldMs: Long? = null, holdMs: Long? = null) {
+        synchronized(lock) { pending[target] = lightData to (holdMs?.let { -it } ?: minHoldMs) }
         wake.trySend(Unit)
     }
 
@@ -141,7 +143,8 @@ class Transmitter(context: Context, private val store: Store) {
                     // light; otherwise the light hears old and new states alternately (choppy fades).
                     slots.filter { it !== s && it.enabled && it.target == cmd.first }.forEach { silence(it) }
                     val (data, minHold) = cmd.second
-                    val h = maxOf(hold, minHold ?: 0L)
+                    // A negative value is an exact hold time; otherwise it's a minimum.
+                    val h = if (minHold != null && minHold < 0) -minHold else maxOf(hold, minHold ?: 0L)
                     if (transmit(s, cmd.first, data)) { s.holdMs = h; s.busyUntil = now + h; s.target = cmd.first }
                 } else if (s.enabled) {
                     // Send time is over and nothing new: stop repeating the old command.

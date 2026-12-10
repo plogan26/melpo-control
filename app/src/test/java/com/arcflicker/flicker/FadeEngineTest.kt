@@ -21,7 +21,7 @@ class FadeEngineTest {
     @Test fun onOffRampsUpAndDownWithOffGap() = runTest {
         val sent = mutableListOf<Pair<Long, IntArray>>()
         val p = FadeParams(FadeMode.ON_OFF, listOf(red), 1f, holdSec = 2f, fadeOnSec = 1f, fadeOffSec = 1f, offSec = 3f)
-        val job = FadeEngine(MutableStateFlow(p), { 100L }, { _, d -> sent += currentTime to d }).start(backgroundScope, listOf(Target.ALL))
+        val job = FadeEngine(MutableStateFlow(p), { 3 }, { _, d, _ -> sent += currentTime to d }).start(backgroundScope, listOf(Target.ALL))
         advanceTimeBy(7_000) // one full cycle = 1 + 2 + 1 + 3
         job.cancel()
         val bri = sent.map { (t, d) -> t to (d[0] and 0x7f) }
@@ -33,10 +33,24 @@ class FadeEngineTest {
         assertTrue(sent.none { it.first in 4_001..6_999 })
     }
 
+    @Test fun stepsIgnoreSendTime() = runTest {
+        // A 2 s fade-on is about 20 steps no matter how long the send time is.
+        val holds = mutableListOf<Long?>()
+        val p = FadeParams(FadeMode.ON_OFF, listOf(red), 1f, holdSec = 5f, fadeOnSec = 2f)
+        val job = FadeEngine(MutableStateFlow(p), { 3 }, { _, _, h -> holds += h }).start(backgroundScope, listOf(Target.ALL))
+        advanceTimeBy(2_050)
+        job.cancel()
+        assertEquals(20, holds.size)
+        assertTrue(holds.dropLast(1).all { it == FadeEngine.STEP_MS })
+        assertEquals(null, holds.last()) // the last step uses the normal send time so it lands
+        assertEquals(100L, FadeEngine.stepFor(1, 3))
+        assertEquals(200L, FadeEngine.stepFor(5, 3))
+    }
+
     @Test fun colourModePassesThroughMix() = runTest {
         val sent = mutableListOf<IntArray>()
         val p = FadeParams(FadeMode.COLOURS, listOf(red, blue), 1f, holdSec = 1f, fadeSec = 2f)
-        val job = FadeEngine(MutableStateFlow(p), { 100L }, { _, d -> sent += d }).start(backgroundScope, listOf(Target.Light(1)))
+        val job = FadeEngine(MutableStateFlow(p), { 3 }, { _, d, _ -> sent += d }).start(backgroundScope, listOf(Target.Light(1)))
         advanceTimeBy(8_000)
         job.cancel()
         // payload is [bri, B, R, G, ...]: find a step that's part red and part blue, and one fully blue
