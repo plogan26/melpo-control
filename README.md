@@ -57,6 +57,12 @@ A sequence is a timeline, up to a minute long, with one row per light and one co
   each change is broadcast for at least 250 ms, sent again halfway through its step, and once
   more at the start of the next step if the light stays the same.
 
+## Backup
+
+**Setup → Backup → Export…** saves everything (mesh key, lights, collections, saved colours,
+routines, sequences, Flicker/Fade/sending settings) to one JSON file. On a new install,
+**Import…** that file to get it all back. Importing replaces what's there, after asking first.
+
 ## Limits
 
 - Android can't broadcast faster than about every 100 ms, so each command goes out for a set

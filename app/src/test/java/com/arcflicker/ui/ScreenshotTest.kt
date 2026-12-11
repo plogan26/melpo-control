@@ -92,4 +92,9 @@ class ScreenshotTest {
             rule.onNodeWithText("Shed").performClick()
         }
     }
+
+    @Test fun backupImportDialog() {
+        seed()
+        shot("backup", { androidx.compose.foundation.layout.Column(Modifier.padding(12.dp)) { BackupSection(app) } })
+    }
 }

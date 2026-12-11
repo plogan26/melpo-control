@@ -116,3 +116,22 @@ fun sequenceFromJson(o: JSONObject): Sequence? = runCatching {
         },
     )
 }.getOrNull()
+
+fun lightsToJson(list: List<Light>) = JSONArray().apply {
+    list.forEach { put(JSONObject().put("id", it.id).put("name", it.name).put("flicker", it.inFlicker)) }
+}
+
+fun lightsFromJson(a: JSONArray): List<Light> = (0 until a.length()).map {
+    val o = a.getJSONObject(it)
+    Light(o.getInt("id"), o.getString("name"), o.optBoolean("flicker", true))
+}
+
+fun collectionsToJson(list: List<LightCollection>) = JSONArray().apply {
+    list.forEach { c -> put(JSONObject().put("name", c.name).put("ids", JSONArray(c.ids.sorted()))) }
+}
+
+fun collectionsFromJson(a: JSONArray): List<LightCollection> = (0 until a.length()).map { i ->
+    val o = a.getJSONObject(i)
+    val ids = o.getJSONArray("ids")
+    LightCollection(o.getString("name"), (0 until ids.length()).map { ids.getInt(it) }.toSet())
+}

@@ -367,6 +367,8 @@ private fun SetupTab(app: ArcApp) {
             if (v.roundToInt() != tx.parallel) app.store.setTx(tx.copy(parallel = v.roundToInt()))
         }
         Text("Lets several lights change at the same moment. Currently working: $working (they start on first use; some phones only allow 1).", style = MaterialTheme.typography.bodySmall)
+
+        BackupSection(app)
         Spacer(Modifier.height(24.dp))
     }
 }

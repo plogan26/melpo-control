@@ -90,19 +90,11 @@ class Store(context: Context) {
 
     fun setCollections(list: List<LightCollection>) {
         _collections.value = list
-        val arr = JSONArray()
-        list.forEach { c -> arr.put(JSONObject().put("name", c.name).put("ids", JSONArray(c.ids.sorted()))) }
-        prefs.edit().putString("collections", arr.toString()).apply()
+        prefs.edit().putString("collections", collectionsToJson(list).toString()).apply()
     }
 
-    private fun loadCollections(): List<LightCollection> = runCatching {
-        val arr = JSONArray(prefs.getString("collections", "[]"))
-        (0 until arr.length()).map { i ->
-            val o = arr.getJSONObject(i)
-            val ids = o.getJSONArray("ids")
-            LightCollection(o.getString("name"), (0 until ids.length()).map { ids.getInt(it) }.toSet())
-        }
-    }.getOrDefault(emptyList())
+    private fun loadCollections(): List<LightCollection> =
+        runCatching { collectionsFromJson(JSONArray(prefs.getString("collections", "[]"))) }.getOrDefault(emptyList())
 
     fun setKey(key: IntArray) {
         _key.value = key
@@ -112,9 +104,7 @@ class Store(context: Context) {
     fun setLights(list: List<Light>) {
         val sorted = list.distinctBy { it.id }.sortedBy { it.id }
         _lights.value = sorted
-        val arr = JSONArray()
-        sorted.forEach { arr.put(JSONObject().put("id", it.id).put("name", it.name).put("flicker", it.inFlicker)) }
-        prefs.edit().putString("lights", arr.toString()).apply()
+        prefs.edit().putString("lights", lightsToJson(sorted).toString()).apply()
     }
 
     fun setParams(p: FlickerParams) {
@@ -153,13 +143,32 @@ class Store(context: Context) {
         prefs.edit().putInt("holdMs", t.holdMs).putInt("parallel", t.parallel).apply()
     }
 
-    private fun loadLights(): List<Light> = runCatching {
-        val arr = JSONArray(prefs.getString("lights", "[]"))
-        (0 until arr.length()).map {
-            val o = arr.getJSONObject(it)
-            Light(o.getInt("id"), o.getString("name"), o.optBoolean("flicker", true))
-        }
-    }.getOrDefault(emptyList())
+    private fun loadLights(): List<Light> =
+        runCatching { lightsFromJson(JSONArray(prefs.getString("lights", "[]"))) }.getOrDefault(emptyList())
+
+    // ------------------------------------------------------------ backup
+
+    /** Everything the app has saved, as one JSON document (see [Backup]). */
+    fun exportBackup(): JSONObject = Backup(
+        key = _key.value, lights = _lights.value, collections = _collections.value, savedColors = _savedColors.value,
+        flicker = _params.value, fade = _fade.value, routines = _routines.value, sequences = _sequences.value,
+        tx = _tx.value, groupSelection = _groupSelection.value, fadeSelection = _fadeSelection.value,
+    ).toJson()
+
+    /** Replaces everything with [b]. */
+    fun restore(b: Backup) {
+        b.key?.let { setKey(it) }
+        setLights(b.lights)
+        setCollections(b.collections)
+        setSavedColors(b.savedColors)
+        setParams(b.flicker)
+        setFade(b.fade)
+        setRoutines(b.routines)
+        setSequences(b.sequences)
+        setTx(b.tx)
+        b.groupSelection?.let { setGroupSelection(it) }
+        b.fadeSelection?.let { setFadeSelection(it) }
+    }
 
     private fun loadParams(): FlickerParams =
         flickerFromJson(prefs.getString("params", null)?.let { runCatching { JSONObject(it) }.getOrNull() })
