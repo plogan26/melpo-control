@@ -295,6 +295,7 @@ private fun SetupTab(app: ArcApp) {
                 Column(Modifier.padding(12.dp)) {
                     Text("Heard key ${s.key} (${s.packets} packets)", fontFamily = FontFamily.Monospace)
                     if (s.lightIds.isNotEmpty()) Text("Light ids seen: ${s.lightIds.sorted().joinToString()}")
+                    if (s.groupIds.isNotEmpty()) Text("Group ids seen: ${s.groupIds.sorted().joinToString { if (it == 0) "0 (All)" else "$it" }}")
                     SelectionContainer { Text("Last command: ${s.lastCommand}", fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(onClick = { Fastcon.parseKey(s.key)?.let { app.store.setKey(it) } }) { Text("Use this key") }
@@ -367,6 +368,8 @@ private fun SetupTab(app: ArcApp) {
             if (v.roundToInt() != tx.parallel) app.store.setTx(tx.copy(parallel = v.roundToInt()))
         }
         Text("Lets several lights change at the same moment. Currently working: $working (they start on first use; some phones only allow 1).", style = MaterialTheme.typography.bodySmall)
+
+        GroupTestSection(app)
 
         BackupSection(app)
         Spacer(Modifier.height(24.dp))

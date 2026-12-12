@@ -103,14 +103,19 @@ object Fastcon {
     data class Decoded(val key: IntArray, val sequence: Int, val inner: IntArray) {
         /** Light id for single-light commands, or null for group/other commands. */
         val lightId: Int? get() = if (inner[0] and 0x0f == 2) inner[1] else null
+
+        /** Group id for group commands (0 = "All"), or null for other commands. */
+        val groupId: Int? get() = if (inner[0] and 0x0f == 3 && inner[1] == 0x2A && inner[2] == 0xA8) inner[3] else null
     }
 
     /**
      * Tries to decode a received 0xFFF0 manufacturer payload and recover the mesh key.
      * Works because commands are zero-padded to 12 bytes, so the last 4 encrypted bytes
      * of a short command are the key itself. Verified with the checksum and CRC.
+     * Long commands (e.g. a colour sent to a group) don't have enough padding; give [knownKey]
+     * to decode those with a key you already have.
      */
-    fun decode(payload: ByteArray): Decoded? {
+    fun decode(payload: ByteArray, knownKey: IntArray? = null): Decoded? {
         if (payload.size != 24) return null
         val buf = IntArray(PREFIX_LEN + payload.size)
         for (i in payload.indices) buf[PREFIX_LEN + i] = payload[i].toInt() and 0xff
@@ -124,7 +129,11 @@ object Fastcon {
 
         val header = IntArray(4) { body[it] xor DEFAULT_ENCRYPT_KEY[it] }
         val enc = IntArray(12) { body[4 + it] }
-        val key = intArrayOf(enc[8], enc[9], enc[10], enc[11]) // padding bytes 8..11 hit key[0..3]
+        val padded = intArrayOf(enc[8], enc[9], enc[10], enc[11]) // padding bytes 8..11 hit key[0..3]
+        return tryKey(padded, header, enc) ?: knownKey?.let { tryKey(it, header, enc) }
+    }
+
+    private fun tryKey(key: IntArray, header: IntArray, enc: IntArray): Decoded? {
         if (key[3] != header[2]) return null
         val inner = IntArray(12) { enc[it] xor key[it and 3] }
         var checksum = 0

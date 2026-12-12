@@ -18,7 +18,7 @@ class ArcApp : Application() {
         super.onCreate()
         store = Store(this)
         transmitter = Transmitter(this, store)
-        sniffer = KeySniffer(this)
+        sniffer = KeySniffer(this) { store.key.value }
         engine = FlickerEngine(store.params, transmitter::send)
         fadeEngine = FadeEngine(store.fade, { store.tx.value.parallel }) { t, d, h -> transmitter.send(t, d, holdMs = h) }
     }

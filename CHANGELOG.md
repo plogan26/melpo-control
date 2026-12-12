@@ -5,6 +5,7 @@ Each version below is the APK that was installed, and the commit it was built fr
 
 | Version | Commit | Changes |
 |---|---|---|
+| 2.6 | (next commit) | **Test: BRMesh groups** on the Setup tab: send a colour to a group number. The listener now shows group ids it hears. |
 | 2.5 | 352fbaa | **Backup**: export everything (key, lights, collections, colours, routines, sequences, settings) to a file and import it on a new install. |
 | 2.4 | a684474 | Smooth fades whatever the send time: fades update about 10 times a second instead of once per send time. |
 | 2.3 | 369428c | Half-second blocks in sequences now reliably turn their lights on: each change is broadcast longer and sent twice within its step. |

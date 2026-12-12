@@ -11,8 +11,8 @@ android {
         applicationId = "com.arcflicker"
         minSdk = 26 // Android 8.0: needed for BLE advertising sets
         targetSdk = 35
-        versionCode = 16
-        versionName = "2.5"
+        versionCode = 17
+        versionName = "2.6"
     }
     buildTypes {
         release { isMinifyEnabled = false }

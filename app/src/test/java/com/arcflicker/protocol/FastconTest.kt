@@ -41,6 +41,20 @@ class FastconTest {
         }
     }
 
+    @Test fun decodeReadsGroupCommands() {
+        val key = intArrayOf(0xa1, 0x02, 0xf3, 0x44)
+        // "off" to a group is short: the key comes from the padding
+        val off = Fastcon.decode(Fastcon.groupControl(key, 9, 5, Fastcon.lightOff()))!!
+        assertEquals(5, off.groupId)
+        assertNull(off.lightId)
+        // a colour to a group is too long for that; it decodes with the key we already know
+        val colour = Fastcon.groupControl(key, 9, 5, Fastcon.lightOn(1f, 0, 0, 0, 127, 127)) // white: no zero padding at the end
+        assertNull(Fastcon.decode(colour))
+        assertEquals(5, Fastcon.decode(colour, key)!!.groupId)
+        // and a wrong known key is rejected
+        assertNull(Fastcon.decode(colour, intArrayOf(1, 2, 3, 4)))
+    }
+
     @Test fun decodeRejectsCorruption() {
         val p = Fastcon.singleControl(k1, 3, 1, intArrayOf(0x00))
         p[10] = (p[10].toInt() xor 0x01).toByte()

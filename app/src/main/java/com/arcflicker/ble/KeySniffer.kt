@@ -16,10 +16,10 @@ import kotlinx.coroutines.flow.StateFlow
  * the mesh key and light ids from them.
  */
 @SuppressLint("MissingPermission")
-class KeySniffer(context: Context) {
+class KeySniffer(context: Context, private val knownKey: () -> IntArray? = { null }) {
     private val btManager = context.getSystemService(BluetoothManager::class.java)
 
-    data class Result(val key: String, val lightIds: Set<Int>, val packets: Int, val lastCommand: String)
+    data class Result(val key: String, val lightIds: Set<Int>, val packets: Int, val lastCommand: String, val groupIds: Set<Int> = emptySet())
 
     private val _result = MutableStateFlow<Result?>(null)
     val result: StateFlow<Result?> = _result
@@ -29,7 +29,7 @@ class KeySniffer(context: Context) {
     private val callback = object : ScanCallback() {
         override fun onScanResult(callbackType: Int, r: ScanResult) {
             val bytes = r.scanRecord?.getManufacturerSpecificData(Fastcon.MANUFACTURER_ID) ?: return
-            val d = Fastcon.decode(bytes) ?: return
+            val d = Fastcon.decode(bytes, knownKey()) ?: return
             val key = Fastcon.keyToString(d.key)
             val prev = _result.value?.takeIf { it.key == key }
             _result.value = Result(
@@ -37,6 +37,7 @@ class KeySniffer(context: Context) {
                 (prev?.lightIds ?: emptySet()) + listOfNotNull(d.lightId),
                 (prev?.packets ?: 0) + 1,
                 d.inner.joinToString(" ") { "%02x".format(it) },
+                (prev?.groupIds ?: emptySet()) + listOfNotNull(d.groupId),
             )
         }
     }
