@@ -68,10 +68,10 @@ class EffectService : Service() {
                 if (routine == null) { stopSelf(); return START_NOT_STICKY }
                 runRoutine(app, routine)
                 if (!routine.isContinuous) {
-                    // Only solid colours / off: they've been sent, nothing keeps running.
-                    _running.value = null
-                    stopSelf()
-                    return START_NOT_STICKY
+                    // Only solid colours / off: stop once every copy has gone out.
+                    val main = android.os.Handler(mainLooper)
+                    val j = job
+                    j?.invokeOnCompletion { main.post { if (job === j) stopSelf() } }
                 }
                 _runningRoutine.value = routine.id
             }
@@ -99,14 +99,15 @@ class EffectService : Service() {
         val restores = mutableListOf<() -> Unit>()
         val send: (com.arcflicker.ble.Target, IntArray) -> Unit = { t, d -> app.transmitter.send(t, d) }
         job = scope.launch {
+            val fixed = mutableListOf<Pair<com.arcflicker.ble.Target, IntArray>>()
             routine.parts.forEach { part ->
                 val ids = part.lightIds.filter { it in known }
                 if (ids.isEmpty()) return@forEach
                 val targets = targetsFor(ids.toSet(), known)
                 val a = part.action
                 when (a.type) {
-                    ActionType.SOLID -> targets.forEach { send(it, a.color.at(a.brightness)) }
-                    ActionType.OFF -> targets.forEach { send(it, Fastcon.lightOff()) }
+                    ActionType.SOLID -> targets.forEach { fixed += it to a.color.at(a.brightness) }
+                    ActionType.OFF -> targets.forEach { fixed += it to Fastcon.lightOff() }
                     ActionType.FADE -> {
                         val engine = FadeEngine(MutableStateFlow(a.fade), { app.store.tx.value.parallel }) { t, d, h -> app.transmitter.send(t, d, holdMs = h) }
                         engine.start(this, targets)
@@ -119,6 +120,9 @@ class EffectService : Service() {
                     }
                 }
             }
+            // Solid colours and off are sent several times so every light gets them.
+            val tx = app.store.tx.value
+            RepeatSender.send(fixed, RepeatSender.ROUTINE_REPEATS, RepeatSender.roundMs(fixed.size, tx.parallel, tx.holdMs.toLong()), send)
         }
         restore = { restores.forEach { it() } }
     }
