@@ -5,7 +5,7 @@ Each version below is the APK that was installed, and the commit it was built fr
 
 | Version | Commit | Changes |
 |---|---|---|
-| 2.7 | (next commit) | Routines send each light's solid colour or off **3 times**, in separate rounds, so every light gets it. |
+| 2.7 | 7daaf27 | Routines send each light's solid colour or off **3 times**, in separate rounds, so every light gets it. |
 | 2.6 | 788343c | **Test: BRMesh groups** on the Setup tab: send a colour to a group number. The listener now shows group ids it hears. |
 | 2.5 | 352fbaa | **Backup**: export everything (key, lights, collections, colours, routines, sequences, settings) to a file and import it on a new install. |
 | 2.4 | a684474 | Smooth fades whatever the send time: fades update about 10 times a second instead of once per send time. |
