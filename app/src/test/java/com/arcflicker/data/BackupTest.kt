@@ -23,6 +23,8 @@ class BackupTest {
         setSequences(listOf(Sequence("s", "Pulse", 10, false, listOf(SeqRow(2, listOf(SeqBlock(1, 4, LightColor.ARC, 0.5f)))))))
         setTx(TxSettings(300, 2))
         setGroupSelection(setOf(2))
+        setSchedules(listOf(Schedule("sc", "r", 6, 0)))
+        setWatchRoutines(listOf("r"))
     }
 
     @Test fun roundTripIntoFreshInstall() {
@@ -48,6 +50,8 @@ class BackupTest {
         assertFalse(again.sequences.value.single().loop)
         assertEquals(TxSettings(300, 2), again.tx.value)
         assertEquals(setOf(2), again.groupSelection.value)
+        assertEquals(listOf(Schedule("sc", "r", 6, 0)), again.schedules.value)
+        assertEquals(listOf("r"), again.watchRoutines.value)
         assertTrue(b.summary().startsWith("2 lights, 1 routines, 1 sequences"))
     }
 

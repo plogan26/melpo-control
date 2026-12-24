@@ -112,4 +112,10 @@ class ScreenshotTest {
         seed()
         shot("schedule_editor", { RoutinesTab(app) }) { rule.onNodeWithText("+ Add schedule").performScrollTo().performClick() }
     }
+
+    @Test fun watchSection() {
+        seed()
+        app.store.setWatchRoutines(listOf("b", "a"))
+        shot("watch", { RoutinesTab(app) })
+    }
 }

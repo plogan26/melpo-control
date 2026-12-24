@@ -64,6 +64,12 @@ days (weekdays, weekends, any mix) or once on a date. The phone or tablet must b
 lights and with Bluetooth on. Let the app run in the background (the **Allow** button) so battery
 saving doesn't hold schedules back.
 
+## Galaxy Watch
+
+The `wear` module is a Wear OS app (Galaxy Watch4 and newer) with a tile of one-touch routine
+buttons. Pick its routines on the **Routines** tab → **Watch**. The watch asks the phone to run
+them. See [WATCH.md](WATCH.md) to install it.
+
 ## Backup
 
 **Setup → Backup → Export…** saves everything (mesh key, lights, collections, saved colours,

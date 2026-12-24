@@ -74,6 +74,7 @@ private fun RoutineTiles(app: ArcApp, onEdit: (Routine) -> Unit, onNew: () -> Un
             if ((routines.size + 1) % 2 == 1) Spacer(Modifier.weight(1f))
         }
         SchedulesSection(app)
+        WatchSection(app)
         Spacer(Modifier.height(24.dp))
     }
 }

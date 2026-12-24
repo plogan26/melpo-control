@@ -30,6 +30,10 @@ class ArcApp : Application() {
         CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
             combine(store.schedules, store.routines) { _, _ -> }.collect { runCatching { Scheduler.sync(this@ArcApp) } }
         }
+        // Keep the watch's routine list up to date.
+        CoroutineScope(SupervisorJob() + Dispatchers.Main).launch {
+            combine(store.watchRoutines, store.routines) { _, _ -> }.collect { com.arcflicker.watch.WatchSync.push(this@ArcApp) }
+        }
         fadeEngine = FadeEngine(store.fade, { store.tx.value.parallel }) { t, d, h -> transmitter.send(t, d, holdMs = h) }
     }
 }

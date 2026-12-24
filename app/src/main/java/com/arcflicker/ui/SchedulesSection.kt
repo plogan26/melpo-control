@@ -108,8 +108,8 @@ private fun BackgroundCheck() {
     if (!allowed) {
         Card(colors = CardDefaults.cardColors(MaterialTheme.colorScheme.errorContainer)) {
             Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Battery saving may stop schedules", fontWeight = FontWeight.Bold)
-                Text("Let Melpo Control run in the background so schedules go off on time.", style = MaterialTheme.typography.bodySmall)
+                Text("Battery saving may block schedules and the watch", fontWeight = FontWeight.Bold)
+                Text("Let Melpo Control run in the background so schedules go off on time and the watch can start routines.", style = MaterialTheme.typography.bodySmall)
                 Button(onClick = {
                     runCatching {
                         ctx.startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${ctx.packageName}")))

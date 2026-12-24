@@ -152,6 +152,17 @@ class Store(context: Context) {
         (0 until a.length()).mapNotNull { scheduleFromJson(a.getJSONObject(it)) }
     }.getOrDefault(emptyList())
 
+    private val _watchRoutines = MutableStateFlow(
+        prefs.getString("watchRoutines", null)?.split(",")?.filter { it.isNotBlank() } ?: emptyList()
+    )
+    /** Routine ids shown on the watch, in order (the first 3 are on the watch tile). */
+    val watchRoutines: StateFlow<List<String>> = _watchRoutines
+
+    fun setWatchRoutines(ids: List<String>) {
+        _watchRoutines.value = ids
+        prefs.edit().putString("watchRoutines", ids.joinToString(",")).apply()
+    }
+
     fun setTx(t: TxSettings) {
         _tx.value = t
         prefs.edit().putInt("holdMs", t.holdMs).putInt("parallel", t.parallel).apply()
@@ -166,7 +177,7 @@ class Store(context: Context) {
     fun exportBackup(): JSONObject = Backup(
         key = _key.value, lights = _lights.value, collections = _collections.value, savedColors = _savedColors.value,
         flicker = _params.value, fade = _fade.value, routines = _routines.value, sequences = _sequences.value,
-        schedules = _schedules.value,
+        schedules = _schedules.value, watchRoutines = _watchRoutines.value,
         tx = _tx.value, groupSelection = _groupSelection.value, fadeSelection = _fadeSelection.value,
     ).toJson()
 
@@ -181,6 +192,7 @@ class Store(context: Context) {
         setRoutines(b.routines)
         setSequences(b.sequences)
         setSchedules(b.schedules)
+        setWatchRoutines(b.watchRoutines)
         setTx(b.tx)
         b.groupSelection?.let { setGroupSelection(it) }
         b.fadeSelection?.let { setFadeSelection(it) }
