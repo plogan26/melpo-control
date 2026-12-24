@@ -5,7 +5,7 @@ Each version below is the APK that was installed, and the commit it was built fr
 
 | Version | Commit | Changes |
 |---|---|---|
-| 2.9 | (next commit) | **Galaxy Watch app** (Wear OS) with a one-touch tile; pick its routines on the Routines tab → Watch. The phone runs them. Install steps in WATCH.md. |
+| 2.9 | 06e951d | **Galaxy Watch app** (Wear OS) with a one-touch tile; pick its routines on the Routines tab → Watch. The phone runs them. Install steps in WATCH.md. |
 | 2.8 | 52b5c6a | **Schedules** on the Routines tab: run a routine at a set time on chosen days (e.g. 6:00 AM weekdays) or once on a date. Included in backups. |
 | 2.7 | 7daaf27 | Routines send each light's solid colour or off **3 times**, in separate rounds, so every light gets it. |
 | 2.6 | 788343c | **Test: BRMesh groups** on the Setup tab: send a colour to a group number. The listener now shows group ids it hears. |
