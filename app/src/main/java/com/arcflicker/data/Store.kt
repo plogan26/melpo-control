@@ -138,6 +138,20 @@ class Store(context: Context) {
         (0 until a.length()).mapNotNull { sequenceFromJson(a.getJSONObject(it)) }
     }.getOrDefault(emptyList())
 
+    private val _schedules = MutableStateFlow(loadSchedules())
+    /** Times when routines run by themselves. */
+    val schedules: StateFlow<List<Schedule>> = _schedules
+
+    fun setSchedules(list: List<Schedule>) {
+        _schedules.value = list
+        prefs.edit().putString("schedules", JSONArray().apply { list.forEach { put(it.toJson()) } }.toString()).apply()
+    }
+
+    private fun loadSchedules(): List<Schedule> = runCatching {
+        val a = JSONArray(prefs.getString("schedules", "[]"))
+        (0 until a.length()).mapNotNull { scheduleFromJson(a.getJSONObject(it)) }
+    }.getOrDefault(emptyList())
+
     fun setTx(t: TxSettings) {
         _tx.value = t
         prefs.edit().putInt("holdMs", t.holdMs).putInt("parallel", t.parallel).apply()
@@ -152,6 +166,7 @@ class Store(context: Context) {
     fun exportBackup(): JSONObject = Backup(
         key = _key.value, lights = _lights.value, collections = _collections.value, savedColors = _savedColors.value,
         flicker = _params.value, fade = _fade.value, routines = _routines.value, sequences = _sequences.value,
+        schedules = _schedules.value,
         tx = _tx.value, groupSelection = _groupSelection.value, fadeSelection = _fadeSelection.value,
     ).toJson()
 
@@ -165,6 +180,7 @@ class Store(context: Context) {
         setFade(b.fade)
         setRoutines(b.routines)
         setSequences(b.sequences)
+        setSchedules(b.schedules)
         setTx(b.tx)
         b.groupSelection?.let { setGroupSelection(it) }
         b.fadeSelection?.let { setFadeSelection(it) }

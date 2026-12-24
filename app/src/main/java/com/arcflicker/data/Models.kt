@@ -174,3 +174,45 @@ data class Sequence(
         const val STEP_MS = 1000L / STEPS_PER_SEC
     }
 }
+
+/**
+ * Runs a routine at a time of day: on chosen [days] every week, or once on [date].
+ * [date] set = a one-time schedule (turned off after it runs); otherwise it repeats on [days].
+ */
+data class Schedule(
+    val id: String,
+    val routineId: String,
+    val hour: Int = 6,
+    val minute: Int = 0,
+    val days: Set<java.time.DayOfWeek> = WEEKDAYS,
+    val date: java.time.LocalDate? = null,
+    val enabled: Boolean = true,
+) {
+    val isOnce get() = date != null
+    val time: java.time.LocalTime get() = java.time.LocalTime.of(hour, minute)
+
+    /** The first time this schedule runs strictly after [after], or null if it never will. */
+    fun nextRun(after: java.time.ZonedDateTime): java.time.ZonedDateTime? {
+        if (!enabled) return null
+        date?.let { d ->
+            val t = java.time.ZonedDateTime.of(d, time, after.zone)
+            return if (t.isAfter(after)) t else null
+        }
+        if (days.isEmpty()) return null
+        val start = after.toLocalDate()
+        for (i in 0..7) {
+            val day = start.plusDays(i.toLong())
+            if (day.dayOfWeek in days) {
+                val t = java.time.ZonedDateTime.of(day, time, after.zone)
+                if (t.isAfter(after)) return t
+            }
+        }
+        return null
+    }
+
+    companion object {
+        val WEEKDAYS = java.time.DayOfWeek.entries.take(5).toSet()
+        val WEEKEND = setOf(java.time.DayOfWeek.SATURDAY, java.time.DayOfWeek.SUNDAY)
+        val EVERY_DAY = java.time.DayOfWeek.entries.toSet()
+    }
+}

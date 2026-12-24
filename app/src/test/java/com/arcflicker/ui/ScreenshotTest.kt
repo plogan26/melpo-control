@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.arcflicker.ArcApp
 import com.arcflicker.data.*
@@ -96,5 +97,19 @@ class ScreenshotTest {
     @Test fun backupImportDialog() {
         seed()
         shot("backup", { androidx.compose.foundation.layout.Column(Modifier.padding(12.dp)) { BackupSection(app) } })
+    }
+
+    @Test fun schedules() {
+        seed()
+        app.store.setSchedules(listOf(
+            Schedule("s1", "b", 6, 0, Schedule.WEEKDAYS),
+            Schedule("s2", "a", 18, 30, emptySet(), java.time.LocalDate.now().plusDays(3)),
+        ))
+        shot("schedules", { RoutinesTab(app) })
+    }
+
+    @Test fun scheduleEditor() {
+        seed()
+        shot("schedule_editor", { RoutinesTab(app) }) { rule.onNodeWithText("+ Add schedule").performScrollTo().performClick() }
     }
 }

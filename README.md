@@ -57,6 +57,13 @@ A sequence is a timeline, up to a minute long, with one row per light and one co
   each change is broadcast for at least 250 ms, sent again halfway through its step, and once
   more at the start of the next step if the light stays the same.
 
+## Schedules
+
+On the **Routines** tab, **+ Add schedule** runs a routine by itself at a time of day: on chosen
+days (weekdays, weekends, any mix) or once on a date. The phone or tablet must be on, near the
+lights and with Bluetooth on. Let the app run in the background (the **Allow** button) so battery
+saving doesn't hold schedules back.
+
 ## Backup
 
 **Setup → Backup → Export…** saves everything (mesh key, lights, collections, saved colours,

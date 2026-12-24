@@ -14,6 +14,8 @@ data class Backup(
     val fade: FadeParams,
     val routines: List<Routine>,
     val sequences: List<Sequence>,
+    /** Absent in backups made before 2.8. */
+    val schedules: List<Schedule> = emptyList(),
     val tx: TxSettings,
     val groupSelection: Set<Int>?,
     val fadeSelection: Set<Int>?,
@@ -28,13 +30,14 @@ data class Backup(
         .put("fade", fade.toJson())
         .put("routines", JSONArray().apply { routines.forEach { put(it.toJson()) } })
         .put("sequences", JSONArray().apply { sequences.forEach { put(it.toJson()) } })
+        .put("schedules", JSONArray().apply { schedules.forEach { put(it.toJson()) } })
         .put("tx", JSONObject().put("holdMs", tx.holdMs).put("parallel", tx.parallel))
         .put("groupSelection", groupSelection?.let { JSONArray(it.sorted()) } ?: JSONObject.NULL)
         .put("fadeSelection", fadeSelection?.let { JSONArray(it.sorted()) } ?: JSONObject.NULL)
 
     /** Short description for the "replace everything?" question. */
     fun summary(): String = listOf(
-        "${lights.size} lights", "${routines.size} routines", "${sequences.size} sequences",
+        "${lights.size} lights", "${routines.size} routines", "${sequences.size} sequences", "${schedules.size} schedules",
         "${savedColors.size} saved colours", "${collections.size} collections",
     ).joinToString(", ") + if (key != null) ", and the mesh key" else ""
 
@@ -60,6 +63,7 @@ data class Backup(
                     fade = fadeFromJson(o.optJSONObject("fade")),
                     routines = arr("routines").let { a -> (0 until a.length()).mapNotNull { routineFromJson(a.getJSONObject(it)) } },
                     sequences = arr("sequences").let { a -> (0 until a.length()).mapNotNull { sequenceFromJson(a.getJSONObject(it)) } },
+                    schedules = arr("schedules").let { a -> (0 until a.length()).mapNotNull { scheduleFromJson(a.getJSONObject(it)) } },
                     tx = TxSettings(txo?.optInt("holdMs", TxSettings().holdMs) ?: TxSettings().holdMs,
                         (txo?.optInt("parallel", TxSettings().parallel) ?: TxSettings().parallel).coerceIn(1, 4)),
                     groupSelection = ids("groupSelection"),

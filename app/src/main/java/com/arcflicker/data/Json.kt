@@ -135,3 +135,19 @@ fun collectionsFromJson(a: JSONArray): List<LightCollection> = (0 until a.length
     val ids = o.getJSONArray("ids")
     LightCollection(o.getString("name"), (0 until ids.length()).map { ids.getInt(it) }.toSet())
 }
+
+fun Schedule.toJson(): JSONObject = JSONObject().put("id", id).put("routine", routineId)
+    .put("hour", hour).put("minute", minute)
+    .put("days", JSONArray(days.sortedBy { it.value }.map { it.name }))
+    .put("date", date?.toString() ?: JSONObject.NULL).put("enabled", enabled)
+
+fun scheduleFromJson(o: JSONObject): Schedule? = runCatching {
+    val d = o.optJSONArray("days") ?: JSONArray()
+    Schedule(
+        id = o.getString("id"), routineId = o.getString("routine"),
+        hour = o.getInt("hour").coerceIn(0, 23), minute = o.getInt("minute").coerceIn(0, 59),
+        days = (0 until d.length()).mapNotNull { runCatching { java.time.DayOfWeek.valueOf(d.getString(it)) }.getOrNull() }.toSet(),
+        date = if (o.isNull("date")) null else java.time.LocalDate.parse(o.getString("date")),
+        enabled = o.optBoolean("enabled", true),
+    )
+}.getOrNull()
