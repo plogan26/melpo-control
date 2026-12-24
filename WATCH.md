@@ -24,27 +24,27 @@ signed with the same key, or the watch can't talk to the phone.
 3. In **Wireless debugging**, tap **Pair new device**. Keep that screen open; it shows an
    address (for example `192.168.1.50:37123`) and a 6-digit code.
 
-## 3. Install from the computer
+## 3. Install with Android Studio
 
-`adb` comes with Android Studio (in `Android/Sdk/platform-tools`). In a terminal:
+1. In Android Studio, open **Device Manager** (right side bar, or **View → Tool Windows → Device Manager**).
+2. Click the **Wi-Fi icon** (Pair Devices Using Wi-Fi) → **Pair using pairing code**. With the watch
+   on the same Wi-Fi and its **Pair new device** screen open, the watch appears in the list.
+   Click **Pair** and type the 6-digit code shown on the watch.
+3. Open **Running Devices** (**View → Tool Windows → Running Devices**) and click **+** to show the
+   watch's screen.
+4. **Drag `MelpoWatch-2.9-debug.apk` from your file explorer onto the watch picture.** Android Studio
+   installs it and says when it's done.
 
-```bash
-adb pair 192.168.1.50:37123
-```
+Don't install it by opening the project and pressing Run: that signs it with your computer's own
+key, and the watch then won't talk to the phone app installed from the APK.
 
-Enter the 6-digit code. Then use the address shown on the **Wireless debugging** screen itself
-(the port differs from the pairing one):
+**If drag-and-drop doesn't work:** open Android Studio's **Terminal** tab (bottom) and run adb with
+its full path. On Windows: `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe install `
+followed by the APK's path; on a Mac: `~/Library/Android/sdk/platform-tools/adb install ` followed
+by the APK's path. (Tip: type the start, then drag the APK into the terminal to fill in its path.)
 
-```bash
-adb connect 192.168.1.50:40000
-```
-
-```bash
-adb install MelpoWatch-2.9-debug.apk
-```
-
-For later versions only `adb connect` and `adb install -r ...` are needed. Turn Wireless debugging
-off afterwards to save battery.
+For later versions: pair again if asked, then drag the new APK on; it updates in place.
+Turn Wireless debugging off on the watch afterwards to save battery.
 
 ## 4. Use it
 
